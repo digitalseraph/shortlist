@@ -81,6 +81,37 @@ def test_parse_search_html_returns_canonical_urls_in_page_order() -> None:
     ]
 
 
+def test_parse_search_html_ignores_links_to_other_hosts() -> None:
+    """Scraped HTML picks the URLs we then fetch; only the configured portal is allowed."""
+    html = """
+    <ul>
+      <li class="iCIMS_JobCardItem"><div class="title">
+        <a href="http://169.254.169.254/jobs/1/x/job"><h3>Metadata</h3></a></div></li>
+      <li class="iCIMS_JobCardItem"><div class="title">
+        <a href="https://user@careers-northside.icims.com:8443/jobs/2/x/job"><h3>Port</h3></a></div></li>
+      <li class="iCIMS_JobCardItem"><div class="title">
+        <a href="https://evil.icims.com/jobs/3/x/job"><h3>Other portal</h3></a></div></li>
+      <li class="iCIMS_JobCardItem"><div class="title">
+        <a href="/jobs/4/pacs-admin/job?in_iframe=1"><h3>PACS Administrator</h3></a></div></li>
+    </ul>"""
+    hits = parse_search_html(html, NORTHSIDE)
+    assert [(h.job_id, h.url) for h in hits] == [
+        ("4", f"https://{NORTHSIDE.host}/jobs/4/pacs-admin/job")
+    ]
+
+
+def test_client_refuses_requests_off_icims() -> None:
+    """Redirects are followed, so every request (redirect hops included) is checked."""
+    import httpx
+
+    from shortlist.sources.ats.icims import _only_icims_hosts
+
+    _only_icims_hosts(httpx.Request("GET", "https://careers-northside.icims.com/jobs"))
+    for url in ("http://169.254.169.254/latest", "https://icims.com.evil.example/jobs"):
+        with pytest.raises(httpx.RequestError):
+            _only_icims_hosts(httpx.Request("GET", url))
+
+
 def test_parse_search_html_empty_page() -> None:
     assert parse_search_html("<html><body>No jobs</body></html>", NORTHSIDE) == []
 

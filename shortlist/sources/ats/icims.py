@@ -109,6 +109,13 @@ def search_params(query: str, page: int) -> dict[str, str]:
     return {"ss": "1", "searchKeyword": query, "in_iframe": "1", "pr": str(page)}
 
 
+def _only_icims_hosts(request: httpx.Request) -> None:
+    """httpx request hook: refuse any request, redirect hops included, off *.icims.com."""
+    host = request.url.host.lower()
+    if request.url.scheme != "https" or not host.endswith(".icims.com"):
+        raise httpx.RequestError(f"refusing non-iCIMS URL {request.url}", request=request)
+
+
 def parse_search_html(html: str, portal: IcimsPortal) -> list[SearchHit]:
     """The job cards on one results page, in page order."""
     soup = BeautifulSoup(html, "html.parser")
@@ -118,13 +125,17 @@ def parse_search_html(html: str, portal: IcimsPortal) -> list[SearchHit]:
         if link is None:
             continue
         parts = urlsplit(urljoin(f"https://{portal.host}/", str(link["href"])))
+        # The page chooses the URLs we fetch next, so only follow links that stay
+        # on this portal: exact host, no userinfo, no port.
+        if parts.netloc.lower() != portal.host:
+            continue
         m = _JOB_PATH_RE.match(parts.path)
         if m is None:
             continue
         heading = link.find("h3")
         title = (heading or link).get_text(" ", strip=True)
         out.append(
-            SearchHit(job_id=m.group(1), url=f"https://{parts.netloc}{parts.path}", title=title)
+            SearchHit(job_id=m.group(1), url=f"https://{portal.host}{parts.path}", title=title)
         )
     return out
 
@@ -286,6 +297,7 @@ class IcimsSource(Source):
             timeout=30.0,
             follow_redirects=True,
             headers={"User-Agent": "Mozilla/5.0 shortlist/0.1"},
+            event_hooks={"request": [_only_icims_hosts]},
         )
         self._next_request_at = 0.0
 
