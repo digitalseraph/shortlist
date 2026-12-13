@@ -1,0 +1,296 @@
+"""Workday career-site client (the public "CXS" JSON API).
+
+Many hospital systems and health-IT vendors host careers on Workday. Every
+career site at https://{tenant}.wdN.myworkdayjobs.com/{site} is backed by an
+unauthenticated JSON API:
+
+  POST https://{host}/wday/cxs/{tenant}/{site}/jobs
+       {"appliedFacets": {}, "limit": 20, "offset": 0, "searchText": "..."}
+       -> {"total": N, "jobPostings": [{title, externalPath, locationsText,
+                                        postedOn, bulletFields}, ...]}
+  GET  https://{host}/wday/cxs/{tenant}/{site}{externalPath}
+       -> {"jobPostingInfo": {jobDescription (HTML), location, startDate,
+                              postedOn, jobReqId, externalUrl, ...}}
+
+Search has no "list everything" mode worth using (hundreds of postings per
+hospital), so the source runs each configured query against each site.
+Search is fuzzy ("PACS" also matches "PACU"); ranking filters later.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import html
+import logging
+import re
+import time
+from collections.abc import Iterator
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
+from typing import Any, ClassVar
+from urllib.parse import urlparse
+
+import httpx
+from pydantic import HttpUrl
+from tenacity import (
+    before_sleep_log,
+    retry,
+    retry_if_exception_type,
+    stop_after_attempt,
+    wait_exponential_jitter,
+)
+
+from shortlist.models import RawJob
+from shortlist.sources._comp import parse_comp_from_text
+from shortlist.sources.base import Source
+
+logger = logging.getLogger(__name__)
+
+# Workday caps a search page at 20 postings; larger values are rejected.
+PAGE_SIZE = 20
+
+_USER_AGENT = "Mozilla/5.0 (compatible; job-search-client)"
+_HOST_RE = re.compile(r"^(?P<tenant>[a-z0-9-]+)\.wd\d+\.myworkdayjobs\.com$")
+_LOCALE_RE = re.compile(r"^[a-z]{2}-[A-Z]{2}$")
+_POSTED_DAYS_RE = re.compile(r"(\d+)\+?\s+days?\s+ago", re.IGNORECASE)
+_TAG_RE = re.compile(r"<[^>]+>")
+_BLOCK_TAG_RE = re.compile(r"</?(?:p|div|h[1-6]|ul|ol|br|tr)\b[^>]*>", re.IGNORECASE)
+_LI_TAG_RE = re.compile(r"<li\b[^>]*>", re.IGNORECASE)
+_BLANK_LINES_RE = re.compile(r"\n{3,}")
+
+
+@dataclass(frozen=True)
+class WorkdaySite:
+    host: str
+    tenant: str
+    site: str
+    company: str
+
+
+def parse_site(line: str) -> WorkdaySite:
+    """Parse a config line like `[Company Name | ]https://t.wd1.myworkdayjobs.com/[en-US/]site`.
+
+    Raises ValueError when the URL is not a Workday career site.
+    """
+    company = ""
+    url = line.strip()
+    if "|" in url:
+        company, url = (part.strip() for part in url.split("|", 1))
+    if "://" not in url:
+        url = f"https://{url}"
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    match = _HOST_RE.match(host)
+    if not match:
+        raise ValueError(f"not a Workday career-site URL: {line!r}")
+    segments = [s for s in parsed.path.split("/") if s and not _LOCALE_RE.match(s)]
+    if not segments:
+        raise ValueError(f"Workday URL has no career-site name: {line!r}")
+    tenant = match["tenant"]
+    return WorkdaySite(
+        host=host,
+        tenant=tenant,
+        site=segments[0],
+        company=company or tenant.replace("-", " ").title(),
+    )
+
+
+def parse_posted_on(text: str | None, now: datetime) -> datetime | None:
+    """Turn Workday's relative "Posted 3 Days Ago" into a datetime.
+
+    "30+ Days Ago" maps to 30 days back: the real date is at least that old.
+    """
+    if not text:
+        return None
+    lowered = text.lower()
+    if "today" in lowered:
+        return now
+    if "yesterday" in lowered:
+        return now - timedelta(days=1)
+    m = _POSTED_DAYS_RE.search(text)
+    return now - timedelta(days=int(m.group(1))) if m else None
+
+
+def _parse_start_date(value: str | None) -> datetime | None:
+    """`startDate` is an ISO date ("2026-12-11"); read it as midnight UTC."""
+    if not value:
+        return None
+    try:
+        return datetime.combine(date.fromisoformat(value[:10]), datetime.min.time(), tzinfo=UTC)
+    except ValueError:
+        return None
+
+
+def _html_to_text(s: str) -> str:
+    """Strip tags like the other ATS sources, but keep paragraph and list breaks."""
+    s = _LI_TAG_RE.sub("\n- ", s)
+    s = _BLOCK_TAG_RE.sub("\n", s)
+    s = html.unescape(_TAG_RE.sub("", s))
+    lines = (line.strip() for line in s.splitlines())
+    return _BLANK_LINES_RE.sub("\n\n", "\n".join(lines)).strip()
+
+
+def _is_remote(*, remote_type: str, location: str, title: str) -> bool:
+    # Workday tenants often model remote work as a "VIRTUAL-<state>" location.
+    loc = location.lower()
+    return any("remote" in s.lower() for s in (remote_type, location, title)) or "virtual" in loc
+
+
+def _normalize(
+    site: WorkdaySite, posting: dict[str, Any], info: dict[str, Any], *, now: datetime
+) -> RawJob:
+    """Map a search hit plus its detail (`jobPostingInfo`) to a RawJob."""
+    path = posting["externalPath"]
+    title = info.get("title") or posting["title"]
+    location = info.get("location") or posting.get("locationsText") or ""
+    description = _html_to_text(info.get("jobDescription") or "") or None
+    comp_min, comp_max = parse_comp_from_text(description) if description else (None, None)
+    posted_at = (
+        _parse_start_date(info.get("startDate"))
+        or parse_posted_on(info.get("postedOn"), now)
+        or parse_posted_on(posting.get("postedOn"), now)
+        or now
+    )
+    return RawJob(
+        source="workday",
+        external_id=f"{site.tenant}:{info.get('jobReqId') or path}",
+        company=site.company,
+        title=title,
+        url=HttpUrl(info.get("externalUrl") or f"https://{site.host}/{site.site}{path}"),
+        posted_at=posted_at,
+        location=location or None,
+        remote=_is_remote(remote_type=info.get("remoteType") or "", location=location, title=title),
+        comp_min=comp_min,
+        comp_max=comp_max,
+        description_md=description,
+    )
+
+
+class WorkdayClient:
+    def __init__(self, *, timeout: float = 20.0):
+        self._client = httpx.Client(
+            timeout=timeout,
+            headers={"User-Agent": _USER_AGENT, "Accept": "application/json"},
+        )
+
+    def __del__(self) -> None:
+        with contextlib.suppress(Exception):
+            self._client.close()
+
+    @retry(
+        retry=retry_if_exception_type((httpx.HTTPStatusError, httpx.TransportError)),
+        stop=stop_after_attempt(3),
+        wait=wait_exponential_jitter(initial=1, max=8),
+        before_sleep=before_sleep_log(logger, logging.WARNING),
+        reraise=True,
+    )
+    def _send(self, method: str, url: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+        resp = self._client.request(method, url, json=body)
+        resp.raise_for_status()
+        data: dict[str, Any] = resp.json()
+        return data
+
+    @staticmethod
+    def _api_base(site: WorkdaySite) -> str:
+        return f"https://{site.host}/wday/cxs/{site.tenant}/{site.site}"
+
+    def search(self, site: WorkdaySite, query: str, *, offset: int) -> dict[str, Any]:
+        body = {"appliedFacets": {}, "limit": PAGE_SIZE, "offset": offset, "searchText": query}
+        return self._send("POST", f"{self._api_base(site)}/jobs", body)
+
+    def detail(self, site: WorkdaySite, external_path: str) -> dict[str, Any]:
+        return self._send("GET", f"{self._api_base(site)}{external_path}")
+
+
+class WorkdaySource(Source):
+    """Searches a set of Workday career sites for each configured query.
+
+    `sites` are career-site URLs as pasted from a browser, optionally
+    prefixed with `Company Name | ` to set the company label.
+    """
+
+    name: ClassVar[str] = "workday"
+
+    def __init__(
+        self,
+        sites: list[str],
+        queries: list[str],
+        *,
+        max_pages: int = 3,
+        delay_s: float = 1.0,
+        client: WorkdayClient | None = None,
+    ):
+        self._sites: list[WorkdaySite] = []
+        for line in sites:
+            try:
+                self._sites.append(parse_site(line))
+            except ValueError as e:
+                logger.warning("workday: skipping site line: %s", e)
+        self._queries = queries
+        self._max_pages = max_pages
+        self._delay_s = delay_s
+        self._client = client or WorkdayClient()
+        self._requested = False
+
+    def _pause(self) -> None:
+        """Sleep between requests (not before the first) to stay polite."""
+        if self._requested and self._delay_s > 0:
+            time.sleep(self._delay_s)
+        self._requested = True
+
+    def fetch(self, since: datetime | None) -> Iterator[RawJob]:
+        now = datetime.now(UTC)
+        seen: set[tuple[str, str]] = set()
+        for site in self._sites:
+            try:
+                yield from self._fetch_site(site, since, now, seen)
+            except (httpx.HTTPError, ValueError, KeyError) as e:
+                logger.warning("workday fetch failed for %s/%s: %s", site.host, site.site, e)
+
+    def _fetch_site(
+        self,
+        site: WorkdaySite,
+        since: datetime | None,
+        now: datetime,
+        seen: set[tuple[str, str]],
+    ) -> Iterator[RawJob]:
+        for query in self._queries:
+            for posting in self._search_all(site, query):
+                key = (site.host, posting["externalPath"])
+                if key in seen:
+                    continue
+                seen.add(key)
+                listed = parse_posted_on(posting.get("postedOn"), now)
+                if since and listed and listed < since:
+                    continue  # skip the detail call for postings already too old
+                job = self._fetch_detail(site, posting, now)
+                if job:
+                    yield job
+
+    def _search_all(self, site: WorkdaySite, query: str) -> Iterator[dict[str, Any]]:
+        offset, total = 0, None
+        for _ in range(self._max_pages):
+            self._pause()
+            page = self._client.search(site, query, offset=offset)
+            # Workday reports the real total on the first page only.
+            if total is None:
+                total = int(page.get("total") or 0)
+            postings = page.get("jobPostings") or []
+            yield from postings
+            offset += len(postings)
+            if not postings or offset >= total:
+                return
+
+    def _fetch_detail(
+        self, site: WorkdaySite, posting: dict[str, Any], now: datetime
+    ) -> RawJob | None:
+        """One posting's detail; a closed or broken posting is skipped, not fatal."""
+        self._pause()
+        try:
+            info = self._client.detail(site, posting["externalPath"]).get("jobPostingInfo") or {}
+            return _normalize(site, posting, info, now=now)
+        except (httpx.HTTPError, ValueError, KeyError) as e:
+            logger.warning(
+                "workday detail failed for %s%s: %s", site.host, posting.get("externalPath"), e
+            )
+            return None

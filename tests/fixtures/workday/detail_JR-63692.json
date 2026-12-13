@@ -1,0 +1,36 @@
+{
+  "jobPostingInfo": {
+    "id": "87df8cde26f21006158429eb43270000",
+    "title": "Sr. Clinical Application Analyst - Beaker",
+    "jobDescription": "<p>Support the Epic Beaker laboratory module.</p>",
+    "location": "1800 Parkway Place",
+    "postedOn": "Posted 30+ Days Ago",
+    "startDate": "2026-09-15",
+    "timeType": "Full time",
+    "jobReqId": "JR-63692",
+    "jobPostingId": "Sr-Clinical-Application-Analyst---Beaker_JR-63692",
+    "jobPostingSiteId": "wellstarcareers",
+    "country": {
+      "descriptor": "United States of America",
+      "id": "bc33aa3152ec42d4995f4791a106ed09"
+    },
+    "canApply": true,
+    "posted": true,
+    "jobRequisitionLocation": {
+      "descriptor": "1800 Parkway Place",
+      "country": {
+        "descriptor": "United States of America",
+        "id": "bc33aa3152ec42d4995f4791a106ed09",
+        "alpha2Code": "US"
+      }
+    },
+    "externalUrl": "https://wellstar.wd1.myworkdayjobs.com/wellstarcareers/job/1800-Parkway-Place/Sr-Clinical-Application-Analyst---Beaker_JR-63692",
+    "endDate": "2026-12-15"
+  },
+  "hiringOrganization": {
+    "name": "1000 Wellstar Health System, Inc.",
+    "url": ""
+  },
+  "similarJobs": [],
+  "userAuthenticated": false
+}

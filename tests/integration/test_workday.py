@@ -1,0 +1,179 @@
+import json
+import logging
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+import respx
+from tenacity import wait_none
+
+from shortlist.sources.ats.workday import WorkdayClient, WorkdaySource
+
+FIXTURES = Path(__file__).parent.parent / "fixtures" / "workday"
+WELLSTAR = "https://wellstar.wd1.myworkdayjobs.com/en-US/wellstarcareers"
+API = "https://wellstar.wd1.myworkdayjobs.com/wday/cxs/wellstar/wellstarcareers"
+DETAIL_IDS = ["JR-82078", "JR-79547", "JR-63692"]
+
+
+def _load(name: str) -> Any:
+    return json.loads((FIXTURES / name).read_text())
+
+
+@pytest.fixture(autouse=True)
+def _no_retry_wait(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep the 5xx retry path fast; the retry count is unchanged."""
+    monkeypatch.setattr(WorkdayClient._send.retry, "wait", wait_none())  # type: ignore[attr-defined]
+
+
+def _mock_wellstar() -> respx.Route:
+    """Two search pages plus one detail per posting; returns the search route."""
+    search = respx.post(f"{API}/jobs").mock(
+        side_effect=[
+            httpx.Response(200, json=_load("search_page1.json")),
+            httpx.Response(200, json=_load("search_page2.json")),
+        ]
+    )
+    for posting in (
+        _load("search_page1.json")["jobPostings"] + _load("search_page2.json")["jobPostings"]
+    ):
+        req = posting["bulletFields"][0]
+        respx.get(f"{API}{posting['externalPath']}").mock(
+            return_value=httpx.Response(200, json=_load(f"detail_{req}.json"))
+        )
+    return search
+
+
+@respx.mock
+def test_fetch_pages_through_search_and_maps_details() -> None:
+    search = _mock_wellstar()
+
+    src = WorkdaySource(["Wellstar Health | " + WELLSTAR], ["PACS administrator"], delay_s=0)
+    out = list(src.fetch(since=None))
+
+    assert [j.external_id for j in out] == [f"wellstar:{r}" for r in DETAIL_IDS]
+    assert search.call_count == 2
+    bodies = [json.loads(c.request.content) for c in search.calls]
+    assert [b["offset"] for b in bodies] == [0, 2]
+    assert bodies[0]["searchText"] == "PACS administrator"
+    assert bodies[0]["limit"] == 20
+
+    first = out[0]
+    assert first.source == "workday"
+    assert first.company == "Wellstar Health"
+    assert first.title == "Sr Clinical Application Analyst - ClinDoc/Risk Management"
+    assert str(first.url) == (
+        "https://wellstar.wd1.myworkdayjobs.com/wellstarcareers/job/VIRTUAL-GA/"
+        "Sr-Clinical-Application-Analyst---ClinDoc-Risk-Management_JR-82078"
+    )
+    assert first.location == "VIRTUAL-GA"
+    assert first.remote is True  # "VIRTUAL-<state>" location
+    assert first.posted_at == datetime(2026, 12, 11, tzinfo=UTC)
+    assert first.description_md is not None
+    assert "<p>" not in first.description_md
+    assert "what's possible" in first.description_md
+
+    director = out[1]
+    assert (director.comp_min, director.comp_max) == (120_000, 160_000)
+    assert "- PACS" in (director.description_md or "")
+
+    beaker = out[2]
+    assert beaker.remote is False
+    assert beaker.location == "1800 Parkway Place"
+
+
+@respx.mock
+def test_fetch_dedupes_postings_across_queries() -> None:
+    search = respx.post(f"{API}/jobs").mock(
+        return_value=httpx.Response(200, json=_load("search_page2.json") | {"total": 1})
+    )
+    detail = respx.get(url__regex=rf"{API}/job/.*").mock(
+        return_value=httpx.Response(200, json=_load("detail_JR-63692.json"))
+    )
+
+    src = WorkdaySource([WELLSTAR], ["epic", "beaker"], delay_s=0)
+    out = list(src.fetch(since=None))
+
+    assert len(out) == 1
+    assert out[0].company == "Wellstar"
+    assert search.call_count == 2
+    assert detail.call_count == 1
+
+
+@respx.mock
+def test_fetch_stops_at_max_pages() -> None:
+    page = _load("search_page1.json") | {"total": 500}
+    search = respx.post(f"{API}/jobs").mock(return_value=httpx.Response(200, json=page))
+    respx.get(url__regex=rf"{API}/job/.*").mock(
+        return_value=httpx.Response(200, json=_load("detail_JR-82078.json"))
+    )
+
+    src = WorkdaySource([WELLSTAR], ["epic"], max_pages=1, delay_s=0)
+    list(src.fetch(since=None))
+
+    assert search.call_count == 1
+
+
+@respx.mock
+def test_fetch_skips_detail_for_postings_older_than_since() -> None:
+    _mock_wellstar()
+
+    src = WorkdaySource([WELLSTAR], ["epic"], delay_s=0)
+    out = list(src.fetch(since=datetime.now(UTC) - timedelta(days=7)))
+
+    # Only "Posted 2 Days Ago" is newer than `since`; the two "30+ Days Ago"
+    # postings are dropped before their detail call.
+    assert [j.external_id for j in out] == ["wellstar:JR-82078"]
+    get_calls = [c for c in respx.calls if c.request.method == "GET"]
+    assert len(get_calls) == 1
+
+
+@respx.mock
+def test_server_error_on_one_site_does_not_stop_the_next(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    broken = respx.post(
+        "https://choa.wd12.myworkdayjobs.com/wday/cxs/choa/externalcareers/jobs"
+    ).mock(return_value=httpx.Response(500))
+    _mock_wellstar()
+
+    src = WorkdaySource(
+        ["https://choa.wd12.myworkdayjobs.com/externalcareers", WELLSTAR],
+        ["PACS administrator"],
+        delay_s=0,
+    )
+    with caplog.at_level(logging.WARNING, logger="shortlist.sources.ats.workday"):
+        out = list(src.fetch(since=None))
+
+    assert broken.call_count == 3  # retried, then given up
+    assert len(out) == 3
+    assert any("choa.wd12.myworkdayjobs.com" in r.getMessage() for r in caplog.records)
+
+
+@respx.mock
+def test_failed_detail_skips_only_that_posting() -> None:
+    respx.post(f"{API}/jobs").mock(
+        side_effect=[
+            httpx.Response(200, json=_load("search_page1.json")),
+            httpx.Response(200, json=_load("search_page2.json")),
+        ]
+    )
+    respx.get(url__regex=rf"{API}/job/.*_JR-82078$").mock(return_value=httpx.Response(404))
+    respx.get(url__regex=rf"{API}/job/.*_JR-79547$").mock(
+        return_value=httpx.Response(200, json=_load("detail_JR-79547.json"))
+    )
+    respx.get(url__regex=rf"{API}/job/.*_JR-63692$").mock(
+        return_value=httpx.Response(200, json=_load("detail_JR-63692.json"))
+    )
+
+    out = list(WorkdaySource([WELLSTAR], ["epic"], delay_s=0).fetch(since=None))
+
+    assert [j.external_id for j in out] == ["wellstar:JR-79547", "wellstar:JR-63692"]
+
+
+def test_bad_site_line_is_skipped_with_warning(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.WARNING, logger="shortlist.sources.ats.workday"):
+        src = WorkdaySource(["https://boards.greenhouse.io/acme"], ["epic"], delay_s=0)
+    assert list(src.fetch(since=None)) == []
+    assert "not a Workday career-site URL" in caplog.text

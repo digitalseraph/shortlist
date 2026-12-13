@@ -1,0 +1,25 @@
+{
+  "total": 3,
+  "jobPostings": [
+    {
+      "title": "Sr Clinical Application Analyst - ClinDoc/Risk Management",
+      "externalPath": "/job/VIRTUAL-GA/Sr-Clinical-Application-Analyst---ClinDoc-Risk-Management_JR-82078",
+      "locationsText": "VIRTUAL-GA",
+      "postedOn": "Posted 2 Days Ago",
+      "bulletFields": [
+        "JR-82078"
+      ]
+    },
+    {
+      "title": "Director,  Clinical & Rev Cycle Apps",
+      "externalPath": "/job/VIRTUAL-GA/Director---Clinical---Rev-Cycle-Apps_JR-79547",
+      "locationsText": "VIRTUAL-GA",
+      "postedOn": "Posted 30+ Days Ago",
+      "bulletFields": [
+        "JR-79547"
+      ]
+    }
+  ],
+  "facets": [],
+  "userAuthenticated": false
+}
