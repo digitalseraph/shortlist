@@ -42,15 +42,28 @@ def render_md_to_pdf(
     *,
     template: Path | None = None,
     from_format: str = "markdown",
+    variables: dict[str, str] | None = None,
 ) -> None:
+    """`variables` fill `$name$` slots in the template (pandoc `-V`)."""
     _check_tools()
     cmd = ["pandoc", "-f", from_format, str(md_path), "-o", str(pdf_path), "--pdf-engine=pdflatex"]
     if template is not None:
         cmd.extend(["--template", str(template)])
+    for name, value in (variables or {}).items():
+        cmd.extend(["-V", f"{name}={value}"])
     _run_pandoc(cmd)
 
 
-def render_md_to_docx(md_path: Path, docx_path: Path, *, from_format: str = "markdown") -> None:
-    """Word output needs only pandoc, no LaTeX."""
+def render_md_to_docx(
+    md_path: Path,
+    docx_path: Path,
+    *,
+    from_format: str = "markdown",
+    reference_doc: Path | None = None,
+) -> None:
+    """Word output needs only pandoc, no LaTeX. `reference_doc` supplies styles and page setup."""
     _check_tools(latex=False)
-    _run_pandoc(["pandoc", "-f", from_format, str(md_path), "-o", str(docx_path)])
+    cmd = ["pandoc", "-f", from_format, str(md_path), "-o", str(docx_path)]
+    if reference_doc is not None:
+        cmd.extend(["--reference-doc", str(reference_doc)])
+    _run_pandoc(cmd)

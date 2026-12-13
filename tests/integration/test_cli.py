@@ -115,32 +115,47 @@ def test_config_init_does_not_overwrite(env):
     assert "# user-edited" in (cfg / "config.yaml").read_text()
 
 
+def _stub_renderers(monkeypatch: pytest.MonkeyPatch, pdf_pages: int = 1) -> None:
+    """Replace pandoc with stubs that write real (tiny) PDF and DOCX files."""
+    from docx import Document
+
+    monkeypatch.setattr(
+        "shortlist.resume_export.render_md_to_pdf",
+        lambda md, out, **_: out.write_bytes(b"%PDF-"),
+    )
+    monkeypatch.setattr("shortlist.resume_export.pdf_page_count", lambda path: pdf_pages)
+    monkeypatch.setattr(
+        "shortlist.resume_export.render_md_to_docx",
+        lambda md, out, **_: Document().save(str(out)),
+    )
+
+
 def test_resume_export_writes_each_format(env, monkeypatch: pytest.MonkeyPatch):
     cfg, data, prof = env
     prof.resume_path.write_text("# David")
-    monkeypatch.setattr(
-        "shortlist.resume_export.render_md_to_pdf",
-        lambda md, out, *, template, from_format: out.write_bytes(b"%PDF-"),
-    )
-    monkeypatch.setattr(
-        "shortlist.resume_export.render_md_to_docx",
-        lambda md, out, *, from_format: out.write_bytes(b"PK"),
-    )
+    _stub_renderers(monkeypatch)
     result = runner.invoke(app, ["resume", "export"])
     assert result.exit_code == 0, result.output
     out_dir = prof.output_dir / "resume"
     assert (out_dir / "David_Resume.pdf").exists()
     assert (out_dir / "David_Resume.docx").exists()
     assert "David_Resume.pdf" in result.output
+    assert "pages" not in result.output
+
+
+def test_resume_export_warns_when_pdf_runs_past_one_page(env, monkeypatch: pytest.MonkeyPatch):
+    cfg, data, prof = env
+    prof.resume_path.write_text("# David")
+    _stub_renderers(monkeypatch, pdf_pages=2)
+    result = runner.invoke(app, ["resume", "export", "--format", "pdf"])
+    assert result.exit_code == 0, result.output
+    assert "2 pages" in result.output
 
 
 def test_resume_export_single_format(env, monkeypatch: pytest.MonkeyPatch):
     cfg, data, prof = env
     prof.resume_path.write_text("# David")
-    monkeypatch.setattr(
-        "shortlist.resume_export.render_md_to_docx",
-        lambda md, out, *, from_format: out.write_bytes(b"PK"),
-    )
+    _stub_renderers(monkeypatch)
     result = runner.invoke(app, ["resume", "export", "--format", "docx"])
     assert result.exit_code == 0, result.output
     assert not (prof.output_dir / "resume" / "David_Resume.pdf").exists()

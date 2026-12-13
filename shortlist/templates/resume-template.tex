@@ -8,7 +8,14 @@
 \usepackage[margin=0.6in]{geometry}
 \usepackage{xcolor}
 \definecolor{accent}{RGB}{31,74,125}
+% Map every glyph to Unicode so parsers extract real characters.
+\input{glyphtounicode}
+\pdfgentounicode=1
 \usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={$pdftitle$},pdfauthor={$pdfauthor$}}
+% No line-end hyphens: a split "documenta-tion" can miss an ATS keyword match.
+\usepackage[none]{hyphenat}
+\AtBeginDocument{\raggedright}
 \usepackage{enumitem}
 \setlist{nosep,leftmargin=1.3em,itemsep=1pt}
 \setlist[itemize,2]{leftmargin=1.2em}

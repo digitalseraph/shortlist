@@ -57,7 +57,7 @@ def test_export_downloads_rendered_file(
     prof = profiles.create("david", "David Miller")
     prof.resume_path.write_text("# David")
 
-    def fake_pdf(md: Path, out: Path, *, template: Path, from_format: str) -> None:
+    def fake_pdf(md: Path, out: Path, **_: object) -> None:
         out.write_bytes(b"%PDF-fake")
 
     monkeypatch.setattr("shortlist.resume_export.render_md_to_pdf", fake_pdf)
@@ -66,6 +66,19 @@ def test_export_downloads_rendered_file(
     assert r.content == b"%PDF-fake"
     assert r.headers["content-type"] == "application/pdf"
     assert 'filename="David_Miller_Resume.pdf"' in r.headers["content-disposition"]
+
+
+def test_resume_page_reports_last_pdf_page_count(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    prof = profiles.create("david", "David")
+    prof.resume_path.write_text("# David")
+    pdf = prof.output_dir / "resume" / "David_Resume.pdf"
+    pdf.parent.mkdir(parents=True)
+    pdf.write_bytes(b"%PDF-")
+    monkeypatch.setattr("shortlist_web.routes.resume.pdf_page_count", lambda path: 2)
+    r = client.get("/p/david/resume")
+    assert "Last PDF export: 2 pages" in r.text
 
 
 def test_export_without_saved_resume_is_404(client: TestClient) -> None:

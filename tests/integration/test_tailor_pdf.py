@@ -1,6 +1,8 @@
+import re
 import shutil
 import subprocess
 import tempfile
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -62,6 +64,64 @@ def test_resume_template_renders_a_resume(tmp_path: Path):
     pdf = tmp_path / "out.pdf"
     render_md_to_pdf(md, pdf, template=template, from_format="markdown+hard_line_breaks")
     assert pdf.read_bytes().startswith(b"%PDF-")
+
+
+RESUME_TEMPLATE = Path(__file__).parents[2] / "shortlist" / "templates" / "resume-template.tex"
+RESUME_REFERENCE_DOCX = (
+    Path(__file__).parents[2] / "shortlist" / "templates" / "resume-reference.docx"
+)
+
+
+@pytest.mark.skipif(not _pdflatex_functional(), reason="pandoc + functional pdflatex required")
+def test_resume_template_never_hyphenates_words(tmp_path: Path):
+    """A hyphen at a line end splits a keyword for parsers that don't rejoin it (pypdf)."""
+    from pypdf import PdfReader
+
+    md = tmp_path / "resume.md"
+    md.write_text(
+        "# Jane Doe\n\n"
+        + " ".join(["Maintained documentation for interdisciplinary initiatives."] * 40)
+        + "\n"
+    )
+    pdf = tmp_path / "out.pdf"
+    render_md_to_pdf(md, pdf, template=RESUME_TEMPLATE, from_format="markdown+hard_line_breaks")
+    text = "".join(page.extract_text() for page in PdfReader(pdf).pages)
+    assert not re.search(r"\w-\n\w", text)
+
+
+@pytest.mark.skipif(not _pdflatex_functional(), reason="pandoc + functional pdflatex required")
+def test_resume_template_sets_pdf_metadata(tmp_path: Path):
+    from pypdf import PdfReader
+
+    md = tmp_path / "resume.md"
+    md.write_text("# Jane Doe\n\nAnalyst\n")
+    pdf = tmp_path / "out.pdf"
+    render_md_to_pdf(
+        md,
+        pdf,
+        template=RESUME_TEMPLATE,
+        variables={"pdftitle": "Jane Doe Resume", "pdfauthor": "Jane Doe"},
+    )
+    meta = PdfReader(pdf).metadata
+    assert meta is not None
+    assert meta.title == "Jane Doe Resume"
+    assert meta.author == "Jane Doe"
+
+
+@pytest.mark.skipif(not _have("pandoc"), reason="pandoc required")
+def test_resume_reference_docx_sets_letter_page_and_margins(tmp_path: Path):
+    """Without a reference doc the .docx has no page setup and opens as A4 abroad."""
+    md = tmp_path / "resume.md"
+    md.write_text("# Jane Doe\n\n- Did things\n")
+    docx = tmp_path / "out.docx"
+    render_md_to_docx(md, docx, reference_doc=RESUME_REFERENCE_DOCX)
+    with zipfile.ZipFile(docx) as zf:
+        xml = zf.read("word/document.xml").decode()
+    page_size = re.search(r"<w:pgSz [^>]*>", xml)
+    margins = re.search(r"<w:pgMar [^>]*>", xml)
+    assert page_size and margins
+    assert 'w:w="12240"' in page_size[0] and 'w:h="15840"' in page_size[0]  # 8.5 x 11 in
+    assert 'w:top="864"' in margins[0] and 'w:left="864"' in margins[0]  # 0.6 in
 
 
 @pytest.mark.skipif(not _have("pandoc"), reason="pandoc required")

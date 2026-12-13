@@ -21,5 +21,6 @@
   <a href="/p/{{ active.slug }}/resume/export.pdf" download>Download PDF</a> ·
   <a href="/p/{{ active.slug }}/resume/export.docx" download>Download Word</a>
   <span class="dim small">Save first - downloads use the last saved version.</span>
+  {% if pdf_pages %}<br><span class="dim small">Last PDF export: {{ pdf_pages }} page{{ "s" if pdf_pages != 1 }}{% if pdf_pages > 1 %} - most resumes fit on one{% endif %}.</span>{% endif %}
 </p>
 {% endblock %}

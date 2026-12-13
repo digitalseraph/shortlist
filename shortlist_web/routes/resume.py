@@ -17,6 +17,7 @@ from shortlist.resume_export import (
     ResumeMissingError,
     export_filename,
     export_resume,
+    pdf_page_count,
 )
 from shortlist.resume_import import MAX_RESUME_BYTES, UnsupportedResumeError, extract_text
 from shortlist.tailor.pdf import PandocMissingError, PandocRenderError
@@ -25,11 +26,21 @@ from shortlist_web.routes._shared import get_env, page_context, profile_dep, toa
 router = APIRouter()
 
 
+def _last_pdf_pages(profile: Profile) -> int | None:
+    """Page count of the last PDF export, so the page can flag a long resume."""
+    pdf = profile.output_dir / "resume" / export_filename(profile, "pdf")
+    return pdf_page_count(pdf) if pdf.exists() else None
+
+
 def _render(request: Request, profile: Profile, text: str, note: str = "") -> HTMLResponse:
     html = (
         get_env(request)
         .get_template("resume.html")
-        .render(**page_context(request, profile, text=text, note=note))
+        .render(
+            **page_context(
+                request, profile, text=text, note=note, pdf_pages=_last_pdf_pages(profile)
+            )
+        )
     )
     return HTMLResponse(html)
 
