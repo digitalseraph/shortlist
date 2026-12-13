@@ -12,6 +12,7 @@ import re
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -518,6 +519,29 @@ def is_source_in_cooldown(path: Path, name: str, *, now: datetime | None = None)
         return False
     until = datetime.fromisoformat(row[0].replace("Z", "+00:00"))
     return now < until
+
+
+@dataclass(frozen=True)
+class SourceStatus:
+    last_fetched_at: str | None
+    cooldown_until: datetime | None  # set only while the cooldown is still running
+    job_count: int
+
+
+def source_statuses(path: Path, *, now: datetime | None = None) -> dict[str, SourceStatus]:
+    """Per-source fetch state and stored job count, for the Sources page."""
+    now = now or datetime.now(UTC)
+    with connect(path) as conn:
+        counts = dict(conn.execute("SELECT source, COUNT(*) FROM jobs GROUP BY source").fetchall())
+        rows = conn.execute("SELECT name, last_fetched_at, cooldown_until FROM sources").fetchall()
+    out: dict[str, SourceStatus] = {}
+    for name, fetched, cooldown in rows:
+        until = datetime.fromisoformat(cooldown.replace("Z", "+00:00")) if cooldown else None
+        out[name] = SourceStatus(fetched, until if until and until > now else None, 0)
+    for name, count in counts.items():
+        prev = out.get(name, SourceStatus(None, None, 0))
+        out[name] = SourceStatus(prev.last_fetched_at, prev.cooldown_until, int(count))
+    return out
 
 
 def clear_source_cooldown(path: Path, name: str) -> None:

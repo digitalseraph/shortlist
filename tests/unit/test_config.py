@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+import yaml
 from pydantic import ValidationError
 
 from shortlist.config import Config, Prefs, load_config, load_prefs
@@ -12,8 +13,16 @@ def test_load_config_defaults():
     cfg = load_config(FIXTURES / "config_default.yaml")
     assert cfg.anthropic.key_env_var == "ANTHROPIC_API_KEY"
     assert cfg.budget.daily_usd == 5.0
+    # An older file with a per-source block still loads; the block is ignored.
     assert cfg.sources["greenhouse"].enabled is True
-    assert cfg.sources["greenhouse"].rate_limit_rpm == 30
+
+
+def test_default_config_has_no_sources_block():
+    from shortlist.config import DEFAULT_CONFIG_YAML, Config
+
+    data = yaml.safe_load(DEFAULT_CONFIG_YAML)
+    assert "sources" not in data
+    assert Config.model_validate(data).sources == {}
 
 
 def test_load_prefs_defaults():

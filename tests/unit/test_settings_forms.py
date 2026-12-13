@@ -45,8 +45,17 @@ def test_prefs_data_splits_lines_and_reads_checkboxes() -> None:
     assert data["titles"] == ["French", "World Language"]
     assert data["search_locations"] == ["Brunswick, GA", "Remote"]
     assert data["remote_ok"] is True
-    assert data["hn_enabled"] is False
+    assert "hn_enabled" not in data  # source settings belong to the Sources page
     assert data["comp_floor_usd"] == "0"
+
+
+def test_prefs_data_keeps_fields_the_form_does_not_show() -> None:
+    current = {"titles": ["Old"], "lever_companies": ["acme"], "disabled_sources": ["lever"]}
+    data = sf.prefs_data(_form(titles="New", comp_floor_usd="0"), current)
+    assert data["titles"] == ["New"]
+    assert data["lever_companies"] == ["acme"]
+    assert data["disabled_sources"] == ["lever"]
+    assert current["titles"] == ["Old"]  # the caller's dict is not changed
 
 
 def test_prefs_values_round_trip() -> None:

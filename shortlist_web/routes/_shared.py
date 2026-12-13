@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from pathlib import Path
 
+import yaml
 from fastapi import HTTPException, Request
 from fastapi.responses import HTMLResponse
 from jinja2 import Environment, FileSystemLoader
@@ -97,3 +98,24 @@ def apply_status(db_path: Path, job_id: int, status: str) -> None:
             applied_at=datetime.now(UTC),
             applied_via="web",
         )
+
+
+def write_with_backup(path: Path, text: str) -> None:
+    """Copy the current file to `.bak`, then write `text`."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        path.with_name(path.name + ".bak").write_text(path.read_text())
+    path.write_text(text)
+
+
+def current_prefs(profile: Profile) -> dict[str, object]:
+    """prefs.yaml as a plain dict, or {} when it's missing or not valid YAML.
+
+    Forms that edit part of the prefs merge into this, so fields they don't
+    show survive a save.
+    """
+    try:
+        data = yaml.safe_load(profile.prefs_path.read_text())
+    except (OSError, yaml.YAMLError):
+        return {}
+    return data if isinstance(data, dict) else {}

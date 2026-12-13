@@ -22,21 +22,19 @@ from shortlist import paths
 from shortlist.config import DEFAULT_CONFIG_YAML, Config, Prefs, load_prefs
 from shortlist.profiles import Profile
 from shortlist_web import settings_forms
-from shortlist_web.routes._shared import get_env, page_context, profile_dep
+from shortlist_web.routes._shared import (
+    current_prefs,
+    get_env,
+    page_context,
+    profile_dep,
+    write_with_backup,
+)
 
 router = APIRouter()
 
 
 def _read(path: Path, default: str = "") -> str:
     return path.read_text() if path.exists() else default
-
-
-def _write_with_backup(path: Path, text: str) -> None:
-    """Copy the current file to `.bak`, then write `text`."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists():
-        path.with_name(path.name + ".bak").write_text(path.read_text())
-    path.write_text(text)
 
 
 def _disk_prefs_values(profile: Profile) -> tuple[dict[str, object], str]:
@@ -142,14 +140,14 @@ def settings_view(
 async def save_prefs_form(
     request: Request, profile: Profile = Depends(profile_dep)
 ) -> HTMLResponse | RedirectResponse:
-    data = settings_forms.prefs_data(await request.form())
+    data = settings_forms.prefs_data(await request.form(), current_prefs(profile))
     try:
         prefs = Prefs.model_validate(data)
     except ValidationError as exc:
         errors = settings_forms.field_errors(exc, settings_forms.PREFS_ERROR_NAMES)
         return _render_settings(request, profile, prefs_values=data, prefs_errors=errors, code=400)
     text = settings_forms.to_yaml(settings_forms.PREFS_HEADER, prefs)
-    _write_with_backup(profile.prefs_path, text)
+    write_with_backup(profile.prefs_path, text)
     return _saved(profile)
 
 
@@ -172,7 +170,7 @@ async def save_config_form(
         return _render_settings(
             request, profile, config_values=submitted, config_errors=errors, code=400
         )
-    _write_with_backup(path, settings_forms.to_yaml(settings_forms.CONFIG_HEADER, config))
+    write_with_backup(path, settings_forms.to_yaml(settings_forms.CONFIG_HEADER, config))
     return _saved(profile)
 
 
@@ -192,7 +190,7 @@ def _save_yaml(
         return _render_settings(
             request, profile, error=str(exc), text=text, code=400, editing_config=editing_config
         )
-    _write_with_backup(path, text)
+    write_with_backup(path, text)
     return _saved(profile)
 
 

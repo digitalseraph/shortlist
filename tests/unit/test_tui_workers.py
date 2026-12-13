@@ -120,6 +120,16 @@ def test_build_sources_adds_school_district_and_usajobs_sources():
     assert sources[1].search_params()[0]["LocationName"] == "Brunswick, GA"
 
 
+def test_switched_off_sources_are_not_built_but_keep_their_settings():
+    from shortlist.cli import _build_sources as cli_build
+    from shortlist_tui.workers import _build_sources as tui_build
+
+    prefs = _prefs(lever_companies=["acme"], ashby_companies=["beta"], disabled_sources=["lever"])
+    for build in (cli_build, tui_build):
+        assert [s.name for s in build(prefs)] == ["ashby"]
+    assert prefs.lever_companies == ["acme"]  # turning it back on restores the list
+
+
 def test_cli_and_tui_build_the_same_sources():
     from shortlist.cli import _build_sources as cli_build
     from shortlist_tui.workers import _build_sources as tui_build

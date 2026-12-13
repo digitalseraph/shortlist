@@ -19,11 +19,15 @@ from shortlist.ranker.pipeline import rerank_jobs, run_pipeline
 from shortlist.sources.ats.applitrack import AppliTrackSource
 from shortlist.sources.ats.ashby import AshbySource
 from shortlist.sources.ats.greenhouse import GreenhouseSource
+from shortlist.sources.ats.icims import IcimsSource
 from shortlist.sources.ats.lever import LeverSource
 from shortlist.sources.ats.smartrecruiters import SmartRecruitersSource
 from shortlist.sources.ats.workable import WorkableSource
+from shortlist.sources.ats.workday import WorkdaySource
 from shortlist.sources.base import Source
+from shortlist.sources.curated.adzuna import AdzunaSource
 from shortlist.sources.curated.hn_who_hiring import HNWhoHiringSource
+from shortlist.sources.curated.jooble import JoobleSource
 from shortlist.sources.curated.remoteok import RemoteOKSource
 from shortlist.sources.curated.remotive import RemotiveSource
 from shortlist.sources.curated.usajobs import USAJobsSource
@@ -99,7 +103,16 @@ def _build_sources(prefs: Prefs) -> list[Source]:
         sources.append(
             USAJobsSource(queries=prefs.usajobs_queries, locations=prefs.search_locations)
         )
-    return sources
+    if prefs.workday_sites and prefs.workday_queries:
+        sources.append(WorkdaySource(prefs.workday_sites, prefs.workday_queries))
+    if prefs.icims_portals and prefs.icims_queries:
+        sources.append(IcimsSource(prefs.icims_portals, prefs.icims_queries))
+    if prefs.adzuna_queries:
+        sources.append(AdzunaSource(queries=prefs.adzuna_queries, locations=prefs.search_locations))
+    if prefs.jooble_queries:
+        sources.append(JoobleSource(queries=prefs.jooble_queries, locations=prefs.search_locations))
+    # A switched-off source keeps its settings; it just doesn't run.
+    return [s for s in sources if s.name not in prefs.disabled_sources]
 
 
 def _fetch_all(db_path: Path, prefs: Prefs, *, progress: ProgressFn | None = None) -> str:

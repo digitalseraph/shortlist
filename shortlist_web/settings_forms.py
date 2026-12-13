@@ -20,28 +20,12 @@ from shortlist.config import DEFAULT_CONFIG_YAML, Prefs
 PREFS_HEADER = "# Shortlist preferences. Saved from the settings form.\n"
 CONFIG_HEADER = "# Shortlist configuration. Saved from the settings form.\n"
 
-# One item per line in a textarea.
-LINE_FIELDS = (
-    "titles",
-    "seniority",
-    "exclude_keywords",
-    "indeed_queries",
-    "linkedin_queries",
-    "glassdoor_queries",
-    "wellfound_queries",
-    "otta_queries",
-    "greenhouse_companies",
-    "lever_companies",
-    "ashby_companies",
-    "workable_companies",
-    "smartrecruiters_companies",
-    "rss_urls",
-    "applitrack_districts",
-    "usajobs_queries",
-)
+# One item per line in a textarea. Source settings (companies, searches,
+# feeds, on/off) live on the Sources page; see `sources_data`.
+LINE_FIELDS = ("titles", "seniority", "exclude_keywords")
 # One input per location, with suggestions.
 LOCATION_FIELDS = ("locations", "search_locations")
-BOOL_FIELDS = ("remote_ok", "hn_enabled", "remoteok_enabled", "remotive_enabled")
+BOOL_FIELDS = ("remote_ok",)
 
 PREFS_ERROR_NAMES: Mapping[tuple[str, ...], str] = {(f,): f for f in Prefs.model_fields}
 
@@ -67,9 +51,13 @@ def _lines(text: str) -> list[str]:
     return [s.strip() for s in text.splitlines() if s.strip()]
 
 
-def prefs_data(form: FormData) -> dict[str, object]:
-    """The prefs form as a dict ready for `Prefs.model_validate`."""
-    data: dict[str, object] = {f: _lines(str(form.get(f, ""))) for f in LINE_FIELDS}
+def prefs_data(form: FormData, current: Mapping[str, object] | None = None) -> dict[str, object]:
+    """`current` prefs with the Settings form's fields replaced, ready for validation.
+
+    Fields the form doesn't show (the Sources page's) are kept from `current`.
+    """
+    data: dict[str, object] = dict(current or {})
+    data |= {f: _lines(str(form.get(f, ""))) for f in LINE_FIELDS}
     for f in LOCATION_FIELDS:
         data[f] = [str(v).strip() for v in form.getlist(f) if str(v).strip()]
     for f in BOOL_FIELDS:
@@ -77,6 +65,25 @@ def prefs_data(form: FormData) -> dict[str, object]:
     # Left as text: pydantic parses it, and reports a bad number on the field.
     # Empty means no minimum, as the label says.
     data["comp_floor_usd"] = str(form.get("comp_floor_usd", "")).strip() or "0"
+    return data
+
+
+def sources_data(form: FormData, current: Mapping[str, object]) -> dict[str, object]:
+    """`current` prefs with the Sources form applied: each built source's list,
+    flag, and on/off switch. A switched-off list source keeps its list."""
+    from shortlist.sources import catalog
+
+    data: dict[str, object] = dict(current)
+    disabled: list[str] = []
+    for info in catalog.built():
+        switched_on = f"on.{info.key}" in form
+        for setting in info.fields:
+            data[setting.name] = _lines(str(form.get(setting.name, "")))
+        if info.flag:
+            data[info.flag] = switched_on
+        elif not switched_on:
+            disabled.append(info.key)
+    data["disabled_sources"] = disabled
     return data
 
 

@@ -44,8 +44,7 @@ class SettingsScreen(Screen[None]):
                 f"  budget daily ${cfg.budget.daily_usd:.2f} / "
                 f"monthly ${cfg.budget.monthly_usd:.2f}\n"
                 f"  rerank model: {cfg.ranker.rerank_model}\n"
-                f"  tailor model: {cfg.tailor.model}\n"
-                f"  enabled sources: " + ", ".join(k for k, v in cfg.sources.items() if v.enabled)
+                f"  tailor model: {cfg.tailor.model}"
             )
         except FileNotFoundError:
             self.query_one("#config-summary", Static).update(

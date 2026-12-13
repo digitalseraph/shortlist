@@ -57,13 +57,23 @@ def test_prefs_form_saves_and_reloads(client: TestClient) -> None:
     assert prefs.titles == ["French", "World Language"]
     assert prefs.search_locations == ["Brunswick, GA", "Remote"]
     assert prefs.seniority == []
-    assert prefs.indeed_queries == ["French teacher"]
-    assert prefs.usajobs_queries == ["French teacher"]
-    assert prefs.applitrack_districts == ["glynnco", "camdencounty"]
+    # Source fields are ignored here; they're saved from the Sources page.
+    assert prefs.indeed_queries == []
     page = client.get("/p/kat/settings").text
-    assert "glynnco\ncamdencounty</textarea>" in page
     assert 'value="Brunswick, GA"' in page
     assert 'value="St. Simons"' in page
+
+
+def test_prefs_form_keeps_source_settings(client: TestClient) -> None:
+    path = profiles.load("kat").prefs_path
+    path.write_text(
+        path.read_text().replace("lever_companies: []", "lever_companies:\n  - acme")
+        + "disabled_sources:\n  - lever\n"
+    )
+    client.post("/p/kat/settings/prefs/form", data=PREFS_FORM)
+    prefs = load_prefs(path)
+    assert prefs.lever_companies == ["acme"]
+    assert prefs.disabled_sources == ["lever"]
 
 
 def test_prefs_form_bad_search_location_writes_nothing(client: TestClient) -> None:
@@ -102,11 +112,12 @@ def test_invalid_prefs_file_still_renders_page(client: TestClient) -> None:
 
 def test_config_form_keeps_fields_it_does_not_show(client: TestClient) -> None:
     _write_default_config()
+    legacy = "sources:\n  greenhouse:\n    enabled: true\n"  # from an older config file
+    paths.config_path().write_text(paths.config_path().read_text() + legacy)
     r = client.post("/p/kat/settings/config/form", data=CONFIG_FORM)
     assert r.status_code == 200
     saved = yaml.safe_load(paths.config_path().read_text())
-    before = yaml.safe_load(DEFAULT_CONFIG_YAML)
-    assert saved["sources"] == before["sources"]
+    assert saved["sources"] == {"greenhouse": {"enabled": True}}
     assert saved["anthropic"]["key_source"] == "env"
     assert saved["budget"]["daily_usd"] == 6.0
     assert "pdf_template" not in saved.get("paths", {})

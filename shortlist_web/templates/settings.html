@@ -63,25 +63,8 @@
       {{ checkbox(prefs_values, "remote_ok", "Remote jobs are OK") }}
       {{ location_field(prefs_values, prefs_errors, "locations", "Keep jobs located in", "Matched as part of a job's location, so GA or a town name both work.") }}
     </fieldset>
-    <fieldset>
-      <legend>Sources</legend>
-      {{ lines_field(prefs_values, prefs_errors, "indeed_queries", "Indeed searches") }}
-      {{ lines_field(prefs_values, prefs_errors, "linkedin_queries", "LinkedIn searches") }}
-      {{ lines_field(prefs_values, prefs_errors, "glassdoor_queries", "Glassdoor searches") }}
-      {{ lines_field(prefs_values, prefs_errors, "wellfound_queries", "Wellfound searches") }}
-      {{ lines_field(prefs_values, prefs_errors, "otta_queries", "Otta searches") }}
-      {{ lines_field(prefs_values, prefs_errors, "usajobs_queries", "USAJOBS searches", "Federal jobs. Needs USAJOBS_API_KEY and USAJOBS_EMAIL set where the app runs.") }}
-      {{ lines_field(prefs_values, prefs_errors, "applitrack_districts", "School districts (AppliTrack codes)", "The code in the district's applitrack.com/<code>/onlineapp link. Add the district name, e.g. Glynn County, to the locations to keep.") }}
-      {{ lines_field(prefs_values, prefs_errors, "greenhouse_companies", "Greenhouse companies") }}
-      {{ lines_field(prefs_values, prefs_errors, "lever_companies", "Lever companies") }}
-      {{ lines_field(prefs_values, prefs_errors, "ashby_companies", "Ashby companies") }}
-      {{ lines_field(prefs_values, prefs_errors, "workable_companies", "Workable companies") }}
-      {{ lines_field(prefs_values, prefs_errors, "smartrecruiters_companies", "SmartRecruiters companies") }}
-      {{ lines_field(prefs_values, prefs_errors, "rss_urls", "RSS feed URLs") }}
-      {{ checkbox(prefs_values, "hn_enabled", "HN Who's Hiring") }}
-      {{ checkbox(prefs_values, "remoteok_enabled", "RemoteOK") }}
-      {{ checkbox(prefs_values, "remotive_enabled", "Remotive") }}
-    </fieldset>
+    <p class="small">Companies, searches, feeds and which sources run are on the
+      <a href="/p/{{ active.slug }}/sources">Sources</a> page.</p>
     <div><button type="submit">Save preferences</button></div>
   </form>
 </section>

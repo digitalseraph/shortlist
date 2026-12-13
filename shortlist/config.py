@@ -20,31 +20,6 @@ budget:
   monthly_usd: 60.00
 paths:
   pdf_template: ~/.config/shortlist/pdf-template.tex
-sources:
-  greenhouse:
-    enabled: true
-    rate_limit_rpm: 30
-  indeed:
-    enabled: false
-    rate_limit_rpm: 6
-  linkedin:
-    enabled: false
-    rate_limit_rpm: 4
-  glassdoor:
-    enabled: false
-    rate_limit_rpm: 6
-  hn_who_hiring:
-    enabled: true
-  remoteok:
-    enabled: true
-  wellfound:
-    enabled: false
-    rate_limit_rpm: 6
-  otta:
-    enabled: false
-    rate_limit_rpm: 6
-  rss:
-    enabled: true
 ranker:
   top_k_for_llm_rerank: 30
   embedding_model: BAAI/bge-small-en-v1.5
@@ -134,7 +109,9 @@ class Config(BaseModel):
     anthropic: AnthropicConfig
     budget: BudgetConfig
     paths: PathsConfig
-    sources: dict[str, SourceConfig]
+    # Ignored: which sources run is chosen per person (prefs / Sources page).
+    # Kept so config files written before that still load.
+    sources: dict[str, SourceConfig] = Field(default_factory=dict)
     ranker: RankerConfig
     tailor: TailorConfig
 
@@ -164,9 +141,19 @@ class Prefs(BaseModel):
     # AppliTrack district codes, e.g. "glynnco" in applitrack.com/glynnco/.
     applitrack_districts: list[str] = Field(default_factory=list)
     usajobs_queries: list[str] = Field(default_factory=list)
+    # Employer career sites: Workday URLs / iCIMS portals, searched with the queries.
+    workday_sites: list[str] = Field(default_factory=list)
+    workday_queries: list[str] = Field(default_factory=list)
+    icims_portals: list[str] = Field(default_factory=list)
+    icims_queries: list[str] = Field(default_factory=list)
+    # Aggregator APIs; searched in each of search_locations.
+    adzuna_queries: list[str] = Field(default_factory=list)
+    jooble_queries: list[str] = Field(default_factory=list)
     # Where Indeed, LinkedIn, Glassdoor and USAJOBS search. Unlike `locations` (a
     # substring filter on fetched jobs), each entry must be a known place.
     search_locations: list[str] = Field(default_factory=list)
+    # Sources switched off on the Sources page; their settings above are kept.
+    disabled_sources: list[str] = Field(default_factory=list)
 
     @field_validator("search_locations")
     @classmethod
@@ -199,6 +186,13 @@ class Prefs(BaseModel):
         "rss_urls",
         "applitrack_districts",
         "usajobs_queries",
+        "workday_sites",
+        "workday_queries",
+        "icims_portals",
+        "icims_queries",
+        "adzuna_queries",
+        "jooble_queries",
+        "disabled_sources",
     )
     @classmethod
     def _strip(cls, v: list[str]) -> list[str]:
