@@ -1,0 +1,34 @@
+{
+  "totalCount": 3,
+  "jobs": [
+    {
+      "id": -7208465187254012345,
+      "title": "Senior Python Developer",
+      "location": "Atlanta, GA",
+      "snippet": "&nbsp;...build <b>Python</b> services for a fintech platform...",
+      "salary": "$140k - $170k",
+      "source": "careerbuilder.com",
+      "type": "Full-time",
+      "link": "https://jooble.org/desc/-7208465187254012345?ckey=python&rgn=-1",
+      "company": "Initech",
+      "updated": "2026-12-02T00:00:00.0000000"
+    },
+    {
+      "id": 2210345678901234567,
+      "title": "Web Developer",
+      "location": "Marietta, GA",
+      "snippet": "Hourly contract role.",
+      "salary": "$45 - $60 per hour",
+      "source": "indeed.com",
+      "type": "Contract",
+      "link": "https://jooble.org/desc/2210345678901234567",
+      "company": "",
+      "updated": "2026-11-30T12:30:00Z"
+    },
+    {
+      "id": 1,
+      "title": "Missing link and date: skipped",
+      "location": "Atlanta, GA"
+    }
+  ]
+}

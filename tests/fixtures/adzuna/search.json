@@ -1,0 +1,48 @@
+{
+  "__CLASS__": "Adzuna::API::Response::JobSearchResults",
+  "count": 3,
+  "mean": 98000.5,
+  "results": [
+    {
+      "__CLASS__": "Adzuna::API::Response::Job",
+      "id": "4930912345",
+      "adref": "eyJhbGciOiJIUzI1NiJ9.abc",
+      "title": "Senior Software Engineer",
+      "description": "Build <strong>Vue</strong> and Python services for a healthcare platform...",
+      "created": "2026-12-01T14:05:09Z",
+      "redirect_url": "https://www.adzuna.com/land/ad/4930912345?se=abc&v=def",
+      "company": {"__CLASS__": "Adzuna::API::Response::Company", "display_name": "Acme Health"},
+      "location": {
+        "__CLASS__": "Adzuna::API::Response::Location",
+        "display_name": "Atlanta, Fulton County",
+        "area": ["US", "Georgia", "Fulton County", "Atlanta"]
+      },
+      "category": {"__CLASS__": "Adzuna::API::Response::Category", "label": "IT Jobs", "tag": "it-jobs"},
+      "salary_min": 150000,
+      "salary_max": 180000.5,
+      "salary_is_predicted": "0",
+      "contract_time": "full_time",
+      "latitude": 33.749,
+      "longitude": -84.388
+    },
+    {
+      "__CLASS__": "Adzuna::API::Response::Job",
+      "id": "4930954321",
+      "title": "Frontend Developer",
+      "description": "Join our team.",
+      "created": "2026-11-28T09:00:00Z",
+      "redirect_url": "https://www.adzuna.com/land/ad/4930954321?se=abc",
+      "company": {"display_name": "Globex"},
+      "location": {"display_name": "Marietta, Cobb County", "area": ["US", "Georgia", "Cobb County", "Marietta"]},
+      "salary_min": 91234.56,
+      "salary_max": 91234.56,
+      "salary_is_predicted": "1"
+    },
+    {
+      "__CLASS__": "Adzuna::API::Response::Job",
+      "id": "4930900000",
+      "description": "No title or link: skipped.",
+      "created": "2026-11-28T09:00:00Z"
+    }
+  ]
+}
