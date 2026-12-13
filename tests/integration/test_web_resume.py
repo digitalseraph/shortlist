@@ -51,6 +51,44 @@ def test_upload_keeps_the_original_file(client: TestClient) -> None:
     assert prof.original_resume_path.read_bytes() == b"# David"
 
 
+def test_export_downloads_rendered_file(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    prof = profiles.create("david", "David Miller")
+    prof.resume_path.write_text("# David")
+
+    def fake_pdf(md: Path, out: Path, *, template: Path, from_format: str) -> None:
+        out.write_bytes(b"%PDF-fake")
+
+    monkeypatch.setattr("shortlist.resume_export.render_md_to_pdf", fake_pdf)
+    r = client.get("/p/david/resume/export.pdf")
+    assert r.status_code == 200
+    assert r.content == b"%PDF-fake"
+    assert r.headers["content-type"] == "application/pdf"
+    assert 'filename="David_Miller_Resume.pdf"' in r.headers["content-disposition"]
+
+
+def test_export_without_saved_resume_is_404(client: TestClient) -> None:
+    profiles.create("david", "David")
+    r = client.get("/p/david/resume/export.docx")
+    assert r.status_code == 404
+
+
+def test_export_unknown_format_is_404(client: TestClient) -> None:
+    prof = profiles.create("david", "David")
+    prof.resume_path.write_text("# David")
+    assert client.get("/p/david/resume/export.rtf").status_code == 404
+
+
+def test_export_reports_missing_pandoc(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    prof = profiles.create("david", "David")
+    prof.resume_path.write_text("# David")
+    monkeypatch.setattr("shutil.which", lambda _c: None)
+    r = client.get("/p/david/resume/export.pdf")
+    assert r.status_code == 503
+    assert "pandoc not found" in r.text
+
+
 def test_unsupported_upload_rejected(client: TestClient) -> None:
     profiles.create("david", "David")
     r = client.post(

@@ -8,11 +8,18 @@ embedding.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse
 
 from shortlist.profiles import Profile
+from shortlist.resume_export import (
+    EXPORT_FORMATS,
+    ResumeMissingError,
+    export_filename,
+    export_resume,
+)
 from shortlist.resume_import import MAX_RESUME_BYTES, UnsupportedResumeError, extract_text
+from shortlist.tailor.pdf import PandocMissingError, PandocRenderError
 from shortlist_web.routes._shared import get_env, page_context, profile_dep, toast
 
 router = APIRouter()
@@ -52,6 +59,30 @@ def upload_resume(
     profile.original_resume_path.parent.mkdir(parents=True, exist_ok=True)
     profile.original_resume_path.write_bytes(data)
     return _render(request, profile, text, note="Review the extracted text, then save.")
+
+
+_MEDIA_TYPES: dict[str, str] = {
+    "pdf": "application/pdf",
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+}
+
+
+@router.get("/resume/export.{fmt}", response_model=None)
+def export_resume_file(
+    request: Request, fmt: str, profile: Profile = Depends(profile_dep)
+) -> FileResponse | HTMLResponse:
+    """Render the saved resume.md and send it as a download."""
+    if fmt not in EXPORT_FORMATS:
+        raise HTTPException(status_code=404)
+    try:
+        path = export_resume(profile, fmt)
+    except ResumeMissingError as exc:
+        raise HTTPException(status_code=404, detail="save a resume first") from exc
+    except PandocMissingError as exc:
+        return toast(request, str(exc), "error", code=503)
+    except PandocRenderError as exc:
+        return toast(request, str(exc), "error", code=500)
+    return FileResponse(path, media_type=_MEDIA_TYPES[fmt], filename=export_filename(profile, fmt))
 
 
 @router.post("/resume", response_class=HTMLResponse)

@@ -6,6 +6,11 @@
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{6pt}
 \hypersetup{colorlinks=true,urlcolor=blue}
+% pandoc emits \tightlist inside compact bullet lists; enumitem's \setlist
+% above already sets the spacing, so it only needs to exist.
+\providecommand{\tightlist}{}
+% Markdown headings are section titles, not numbered chapters.
+\setcounter{secnumdepth}{0}
 \begin{document}
 $body$
 \end{document}

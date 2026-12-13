@@ -419,6 +419,45 @@ def tailor_cmd(
     )
 
 
+# --- resume subgroup --------------------------------------------------------
+
+resume_app = typer.Typer(help="Work with the saved resume.")
+app.add_typer(resume_app, name="resume")
+
+
+@resume_app.command("export")
+def resume_export_cmd(
+    fmt: str = typer.Option("all", "--format", "-f", help="pdf, docx or all."),
+    profile: str | None = typer.Option(None, "--profile", "-p", help="Which person."),
+) -> None:
+    """Write a formatted PDF and/or Word copy of resume.md to output/resume/."""
+    from typing import cast
+
+    from shortlist.resume_export import (
+        EXPORT_FORMATS,
+        ExportFormat,
+        ResumeMissingError,
+        export_resume,
+    )
+    from shortlist.tailor.pdf import PandocMissingError, PandocRenderError
+
+    if fmt != "all" and fmt not in EXPORT_FORMATS:
+        console.print(f"[red]error[/red] --format must be pdf, docx or all, not {fmt!r}")
+        raise typer.Exit(code=2)
+    formats = EXPORT_FORMATS if fmt == "all" else (cast(ExportFormat, fmt),)
+    prof = _resolve(profile)
+    for one in formats:
+        try:
+            out = export_resume(prof, one)
+        except ResumeMissingError as exc:
+            console.print(f"[red]error[/red] {exc}")
+            raise typer.Exit(code=2) from exc
+        except (PandocMissingError, PandocRenderError) as exc:
+            console.print(f"[red]error[/red] {one}: {exc}")
+            raise typer.Exit(code=1) from exc
+        console.print(f"[green]wrote[/green] {out}")
+
+
 # --- list -----------------------------------------------------------------
 
 

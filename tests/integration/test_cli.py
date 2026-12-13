@@ -115,6 +115,43 @@ def test_config_init_does_not_overwrite(env):
     assert "# user-edited" in (cfg / "config.yaml").read_text()
 
 
+def test_resume_export_writes_each_format(env, monkeypatch: pytest.MonkeyPatch):
+    cfg, data, prof = env
+    prof.resume_path.write_text("# David")
+    monkeypatch.setattr(
+        "shortlist.resume_export.render_md_to_pdf",
+        lambda md, out, *, template, from_format: out.write_bytes(b"%PDF-"),
+    )
+    monkeypatch.setattr(
+        "shortlist.resume_export.render_md_to_docx",
+        lambda md, out, *, from_format: out.write_bytes(b"PK"),
+    )
+    result = runner.invoke(app, ["resume", "export"])
+    assert result.exit_code == 0, result.output
+    out_dir = prof.output_dir / "resume"
+    assert (out_dir / "David_Resume.pdf").exists()
+    assert (out_dir / "David_Resume.docx").exists()
+    assert "David_Resume.pdf" in result.output
+
+
+def test_resume_export_single_format(env, monkeypatch: pytest.MonkeyPatch):
+    cfg, data, prof = env
+    prof.resume_path.write_text("# David")
+    monkeypatch.setattr(
+        "shortlist.resume_export.render_md_to_docx",
+        lambda md, out, *, from_format: out.write_bytes(b"PK"),
+    )
+    result = runner.invoke(app, ["resume", "export", "--format", "docx"])
+    assert result.exit_code == 0, result.output
+    assert not (prof.output_dir / "resume" / "David_Resume.pdf").exists()
+
+
+def test_resume_export_without_resume_fails(env):
+    result = runner.invoke(app, ["resume", "export"])
+    assert result.exit_code == 2
+    assert "resume not found" in result.output
+
+
 def test_config_show_after_init(env):
     runner.invoke(app, ["config", "init"])
     result = runner.invoke(app, ["config", "show"])

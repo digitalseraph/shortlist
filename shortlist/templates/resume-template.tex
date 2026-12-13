@@ -1,0 +1,33 @@
+% Resume layout for `shortlist resume export`. Expects the resume.md shape:
+%   # Name, ## Section, ### Job title - dates, then bullets.
+\documentclass[10pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[scaled]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage[margin=0.6in]{geometry}
+\usepackage{xcolor}
+\definecolor{accent}{RGB}{31,74,125}
+\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem}
+\setlist{nosep,leftmargin=1.3em,itemsep=1pt}
+\setlist[itemize,2]{leftmargin=1.2em}
+\usepackage{titlesec}
+\setcounter{secnumdepth}{0}
+% # Name
+\titleformat{\section}{\color{accent}\LARGE\bfseries}{}{0pt}{}
+\titlespacing*{\section}{0pt}{0pt}{2pt}
+% ## Section
+\titleformat{\subsection}{\color{accent}\large\bfseries}{}{0pt}{}[{\color{accent}\titlerule}]
+\titlespacing*{\subsection}{0pt}{9pt}{4pt}
+% ### Job title - dates
+\titleformat{\subsubsection}{\normalsize\bfseries}{}{0pt}{}
+\titlespacing*{\subsubsection}{0pt}{6pt}{1pt}
+% pandoc emits \tightlist in compact lists; \setlist above handles spacing.
+\providecommand{\tightlist}{}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{2pt}
+\pagestyle{empty}
+\begin{document}
+$body$
+\end{document}
