@@ -48,7 +48,7 @@ def test_db_status_reports_version(env):
     runner.invoke(app, ["db", "init"])
     result = runner.invoke(app, ["db", "status"])
     assert result.exit_code == 0
-    assert "schema version: 3" in result.output.lower()
+    assert "schema version: 4" in result.output.lower()
 
 
 def test_db_status_when_uninitialized(env):
@@ -198,6 +198,45 @@ def test_fetch_persists_jobs(env):
     # Re-fetch is idempotent.
     result = runner.invoke(app, ["fetch"])
     assert result.exit_code == 0
+
+
+@respx.mock
+def test_fetch_is_saved_and_shown_by_logs(env):
+    cfg, data, prof = env
+    runner.invoke(app, ["config", "init"])
+    prof.prefs_path.write_text(
+        prof.prefs_path.read_text().replace(
+            "greenhouse_companies: []", "greenhouse_companies:\n  - nopecorp"
+        )
+    )
+    respx.get(
+        "https://boards-api.greenhouse.io/v1/boards/nopecorp/jobs",
+        params={"content": "true"},
+    ).mock(return_value=httpx.Response(500))
+    runner.invoke(app, ["fetch"])
+
+    result = runner.invoke(app, ["logs"])
+    assert result.exit_code == 0, result.output
+    assert "fetch" in result.output
+    assert "fetched 0 jobs" in result.output
+
+    from shortlist.store import runs
+
+    [run] = runs.list_runs(prof.db_path)
+    detail = runner.invoke(app, ["logs", "--run", str(run.id)])
+    assert detail.exit_code == 0, detail.output
+    assert "greenhouse" in detail.output  # the source error line was kept
+
+
+def test_logs_with_no_runs(env):
+    result = runner.invoke(app, ["logs"])
+    assert result.exit_code == 0
+    assert "no runs yet" in result.output
+
+
+def test_logs_unknown_run_fails(env):
+    result = runner.invoke(app, ["logs", "--run", "999"])
+    assert result.exit_code == 2
 
 
 @respx.mock

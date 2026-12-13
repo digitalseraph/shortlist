@@ -34,6 +34,7 @@ from shortlist.sources.scraped.linkedin import LinkedInBanDetectedError, LinkedI
 from shortlist.sources.scraped.otta import OttaBanDetectedError, OttaSource
 from shortlist.sources.scraped.wellfound import WellfoundBanDetectedError, WellfoundSource
 from shortlist.store import db as store_db
+from shortlist.store.runs import Recorder, recorded_run
 from shortlist.tailor.orchestrator import TailorOrchestrator
 
 ProgressFn = Callable[[str], None]
@@ -41,6 +42,17 @@ ProgressFn = Callable[[str], None]
 
 def _noop(_: str) -> None:
     return None
+
+
+def _tee(rec: Recorder, progress: ProgressFn | None) -> ProgressFn:
+    """Send each progress line to the caller and to the saved run history."""
+    on = progress or _noop
+
+    def both(message: str) -> None:
+        rec(message)
+        on(message)
+
+    return both
 
 
 def _build_sources(prefs: Prefs) -> list[Source]:
@@ -90,7 +102,7 @@ def _build_sources(prefs: Prefs) -> list[Source]:
     return sources
 
 
-def fetch_all(db_path: Path, prefs: Prefs, *, progress: ProgressFn | None = None) -> str:
+def _fetch_all(db_path: Path, prefs: Prefs, *, progress: ProgressFn | None = None) -> str:
     """Pull jobs from every configured source. Returns a summary line."""
     on = progress or _noop
     sources = _build_sources(prefs)
@@ -137,7 +149,7 @@ def fetch_all(db_path: Path, prefs: Prefs, *, progress: ProgressFn | None = None
     return " ".join(parts)
 
 
-def rank_all(
+def _rank_all(
     db_path: Path,
     *,
     cfg: Config,
@@ -171,7 +183,7 @@ def rank_all(
     )
 
 
-def rerank_selected(
+def _rerank_selected(
     db_path: Path,
     job_ids: list[int],
     *,
@@ -199,7 +211,7 @@ def rerank_selected(
     )
 
 
-def tailor_one(
+def _tailor_one(
     db_path: Path,
     job_id: int,
     *,
@@ -218,3 +230,84 @@ def tailor_one(
     )
     out = orch.tailor(job_id=job_id, resume_path=resume_path, prefs=prefs)
     return f"tailored → {out.output_dir} (${out.cost_usd:.4f})"
+
+
+# --- public entry points: each run is saved to the profile's run history ---
+
+
+def fetch_all(db_path: Path, prefs: Prefs, *, progress: ProgressFn | None = None) -> str:
+    """Pull jobs from every configured source. Returns a summary line."""
+    with recorded_run(db_path, "fetch") as rec:
+        rec.summary = _fetch_all(db_path, prefs, progress=_tee(rec, progress))
+    return rec.summary
+
+
+def rank_all(
+    db_path: Path,
+    *,
+    cfg: Config,
+    prefs: Prefs,
+    resume_path: Path,
+    anthropic_client: Any | None,
+    top_k: int = 30,
+    progress: ProgressFn | None = None,
+) -> str:
+    with recorded_run(db_path, "rank") as rec:
+        rec.summary = _rank_all(
+            db_path,
+            cfg=cfg,
+            prefs=prefs,
+            resume_path=resume_path,
+            anthropic_client=anthropic_client,
+            top_k=top_k,
+            progress=_tee(rec, progress),
+        )
+    return rec.summary
+
+
+def rerank_selected(
+    db_path: Path,
+    job_ids: list[int],
+    *,
+    cfg: Config,
+    prefs: Prefs,
+    resume_path: Path,
+    anthropic_client: Any,
+    progress: ProgressFn | None = None,
+) -> str:
+    """LLM rerank a specific list of job IDs. Caller supplies a real client."""
+    with recorded_run(db_path, "rerank") as rec:
+        rec.summary = _rerank_selected(
+            db_path,
+            job_ids,
+            cfg=cfg,
+            prefs=prefs,
+            resume_path=resume_path,
+            anthropic_client=anthropic_client,
+            progress=_tee(rec, progress),
+        )
+    return rec.summary
+
+
+def tailor_one(
+    db_path: Path,
+    job_id: int,
+    *,
+    cfg: Config,
+    prefs: Prefs,
+    resume_path: Path,
+    output_root: Path,
+    anthropic_client: Any,
+) -> str:
+    with recorded_run(db_path, "tailor") as rec:
+        rec(f"tailor: job {job_id}")
+        rec.summary = _tailor_one(
+            db_path,
+            job_id,
+            cfg=cfg,
+            prefs=prefs,
+            resume_path=resume_path,
+            output_root=output_root,
+            anthropic_client=anthropic_client,
+        )
+    return rec.summary

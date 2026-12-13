@@ -11,13 +11,13 @@ from fastapi.staticfiles import StaticFiles
 from starlette.responses import RedirectResponse, Response
 
 from shortlist import profiles
-from shortlist_web.routes import actions, applications, costs, jobs, resume, settings
+from shortlist_web.routes import actions, applications, costs, jobs, logs, resume, settings
 from shortlist_web.routes import places as places_router
 from shortlist_web.routes import profiles as profiles_router
 
 # Pages that existed before profiles were URL-scoped. A request for one of
 # these bare paths is sent to the active profile's version instead of 404ing.
-_BARE_PATHS = ("/", "/applications", "/costs", "/settings", "/resume")
+_BARE_PATHS = ("/", "/applications", "/costs", "/settings", "/resume", "/logs")
 
 
 def create_app() -> FastAPI:
@@ -76,6 +76,7 @@ def create_app() -> FastAPI:
         actions.router,
         resume.router,
         settings.router,
+        logs.router,
     ):
         app.include_router(router, prefix="/p/{slug}")
 

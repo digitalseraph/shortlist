@@ -39,6 +39,7 @@ from shortlist.sources.scraped.linkedin import LinkedInBanDetectedError, LinkedI
 from shortlist.sources.scraped.otta import OttaBanDetectedError, OttaSource
 from shortlist.sources.scraped.wellfound import WellfoundBanDetectedError, WellfoundSource
 from shortlist.store import db as store_db
+from shortlist.store import runs as run_store
 from shortlist.store.db import (
     add_contact as store_add_contact,
 )
@@ -52,6 +53,7 @@ from shortlist.store.db import (
     transition_status,
     update_application,
 )
+from shortlist.store.runs import recorded_run
 from shortlist.tracker.state import InvalidStatusTransitionError
 
 app = typer.Typer(no_args_is_help=True, help="Shortlist — personal job search.")
@@ -286,29 +288,39 @@ def fetch(
     db = prof.db_path
 
     total = 0
-    for src in _build_sources(prefs):
-        if store_db.is_source_in_cooldown(db, src.name):
-            console.print(f"[dim]{src.name} in cooldown, skipping[/dim]")
-            continue
-        try:
-            for raw in src.fetch(since=store_db.source_last_fetched(db, src.name)):
-                store_db.upsert_job(db, raw)
-                total += 1
-            store_db.mark_source_fetched(db, src.name, datetime.now(UTC))
-        except (
-            IndeedBanDetectedError,
-            LinkedInBanDetectedError,
-            GlassdoorBanDetectedError,
-            WellfoundBanDetectedError,
-            OttaBanDetectedError,
-        ):
-            until = datetime.now(UTC) + timedelta(hours=24)
-            store_db.mark_source_cooldown(db, src.name, until=until)
-            console.print(f"[red]{src.name} banned — cooled down until {until.isoformat()}[/red]")
-        except Exception as e:  # noqa: BLE001 — surface and continue
-            console.print(f"[yellow]{src.name} error:[/yellow] {e}")
+    with recorded_run(db, "fetch") as rec:
 
-    console.print(f"fetched {total} jobs")
+        def say(message: str, style: str = "") -> None:
+            rec(message)
+            console.print(message, style=style, markup=False)
+
+        for src in _build_sources(prefs):
+            if store_db.is_source_in_cooldown(db, src.name):
+                say(f"{src.name} in cooldown, skipping", "dim")
+                continue
+            try:
+                n = 0
+                for raw in src.fetch(since=store_db.source_last_fetched(db, src.name)):
+                    store_db.upsert_job(db, raw)
+                    n += 1
+                total += n
+                store_db.mark_source_fetched(db, src.name, datetime.now(UTC))
+                say(f"{src.name}: +{n} jobs")
+            except (
+                IndeedBanDetectedError,
+                LinkedInBanDetectedError,
+                GlassdoorBanDetectedError,
+                WellfoundBanDetectedError,
+                OttaBanDetectedError,
+            ):
+                until = datetime.now(UTC) + timedelta(hours=24)
+                store_db.mark_source_cooldown(db, src.name, until=until)
+                say(f"{src.name} banned — cooled down until {until.isoformat()}", "red")
+            except Exception as e:  # noqa: BLE001 — surface and continue
+                say(f"{src.name} error: {e}", "yellow")
+        rec.summary = f"fetched {total} jobs"
+
+    console.print(rec.summary)
 
 
 # --- rank -----------------------------------------------------------------
@@ -361,18 +373,21 @@ def rank(
                 model=cfg.ranker.rerank_model,
             )
 
-    summary = run_pipeline(
-        prof.db_path,
-        prefs=prefs,
-        resume_path=resume,
-        embedder=embedder,
-        reranker=reranker,
-        top_k=top_k,
-    )
-    console.print(
-        f"ranked: filtered={summary.filtered}, cosine_top_k={summary.cosine_top_k}, "
-        f"llm_scored={summary.llm_scored}, cost=${summary.cost_usd:.4f}"
-    )
+    with recorded_run(prof.db_path, "rank") as rec:
+        summary = run_pipeline(
+            prof.db_path,
+            prefs=prefs,
+            resume_path=resume,
+            embedder=embedder,
+            reranker=reranker,
+            top_k=top_k,
+            progress=rec,
+        )
+        rec.summary = (
+            f"ranked: filtered={summary.filtered}, cosine_top_k={summary.cosine_top_k}, "
+            f"llm_scored={summary.llm_scored}, cost=${summary.cost_usd:.4f}"
+        )
+    console.print(rec.summary, markup=False)
 
 
 @app.command("tailor")
@@ -412,11 +427,49 @@ def tailor_cmd(
         pdf_template=cfg.paths.pdf_template,
         cover_paragraphs=cover_paragraphs,
     )
-    out = orch.tailor(job_id=job_id, resume_path=resume, prefs=prefs)
-    console.print(
-        f"[green]wrote[/green] {out.output_dir} "
-        f"(${out.cost_usd:.4f}, {out.tokens_in + out.tokens_out} tok)"
-    )
+    with recorded_run(prof.db_path, "tailor") as rec:
+        rec(f"tailor: job {job_id}")
+        out = orch.tailor(job_id=job_id, resume_path=resume, prefs=prefs)
+        rec.summary = (
+            f"wrote {out.output_dir} (${out.cost_usd:.4f}, {out.tokens_in + out.tokens_out} tok)"
+        )
+    console.print(f"[green]wrote[/green] {out.output_dir} ", end="")
+    console.print(f"(${out.cost_usd:.4f}, {out.tokens_in + out.tokens_out} tok)", markup=False)
+
+
+# --- logs -------------------------------------------------------------------
+
+
+@app.command("logs")
+def logs_cmd(
+    run: int | None = typer.Option(None, "--run", help="Show every line of one run."),
+    limit: int = typer.Option(20, "--limit", help="How many recent runs to list."),
+    profile: str | None = typer.Option(None, "--profile", "-p", help="Which person."),
+) -> None:
+    """List past fetch / rank / tailor runs, or show one run's lines."""
+    prof = _resolve(profile)
+    if run is None:
+        recent = run_store.list_runs(prof.db_path, limit=limit)
+        if not recent:
+            console.print("no runs yet")
+            return
+        table = Table("id", "kind", "started (UTC)", "status", "summary")
+        for r in recent:
+            table.add_row(str(r.id), r.kind, r.started_at, r.status, r.summary or "")
+        console.print(table)
+        return
+
+    match = [r for r in run_store.list_runs(prof.db_path) if r.id == run]
+    if not match:
+        console.print(f"[red]error[/red] no run {run}")
+        raise typer.Exit(code=2)
+    r = match[0]
+    console.print(f"run {r.id}: {r.kind}, {r.status}, started {r.started_at}", markup=False)
+    for line in run_store.lines(prof.db_path, r.id):
+        style = {"warning": "yellow", "error": "red"}.get(line.level, "")
+        console.print(f"{line.at}  {line.message}", style=style, markup=False)
+    if r.summary:
+        console.print(r.summary, markup=False)
 
 
 # --- resume subgroup --------------------------------------------------------

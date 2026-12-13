@@ -29,6 +29,19 @@ def test_fetch_all_empty_prefs_returns_zero(tmp_path: Path):
     assert "fetched 0 jobs" in msg
 
 
+def test_fetch_all_saves_a_run_with_its_lines(tmp_path: Path):
+    from shortlist.store import runs
+
+    db = tmp_path / "db.sqlite"
+    migrate(db)
+    seen: list[str] = []
+    fetch_all(db, _prefs(), progress=seen.append)
+
+    [run] = runs.list_runs(db)
+    assert (run.kind, run.status, run.summary) == ("fetch", "ok", "fetched 0 jobs")
+    assert [line.message for line in runs.lines(db, run.id)] == seen  # same lines, both places
+
+
 def test_tailor_one_writes_outputs(tmp_path: Path):
     db = tmp_path / "db.sqlite"
     migrate(db)
@@ -85,6 +98,11 @@ def test_tailor_one_writes_outputs(tmp_path: Path):
     assert "tailored" in summary
     dirs = list(out_root.iterdir())
     assert len(dirs) == 1
+
+    from shortlist.store import runs
+
+    [run] = runs.list_runs(db)
+    assert (run.kind, run.status, run.summary) == ("tailor", "ok", summary)
 
 
 def test_build_sources_adds_school_district_and_usajobs_sources():

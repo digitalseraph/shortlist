@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Logs - {{ active.display_name }}{% endblock %}
+{% block content %}
+<h1>Logs - {{ active.display_name }}</h1>
+<p class="dim small">Past fetch, rank and tailor runs, newest first. Times are UTC.</p>
+
+{% if not history %}
+<p>No runs yet. Use Fetch or Rank in the header to start one.</p>
+{% endif %}
+
+{% for run, lines in history %}
+<details{% if loop.first %} open{% endif %}>
+  <summary>
+    <strong>{{ run.kind }}</strong>
+    <span class="dim">{{ run.started_at }}</span>
+    - {{ run.status }}{% if run.summary %}: {{ run.summary }}{% endif %}
+  </summary>
+  {% if lines %}
+  <pre>{% for line in lines %}{{ line.at[11:19] }}  {% if line.level != "info" %}[{{ line.level }}] {% endif %}{{ line.message }}
+{% endfor %}</pre>
+  {% else %}
+  <p class="dim small">No lines recorded.</p>
+  {% endif %}
+</details>
+{% endfor %}
+{% endblock %}
