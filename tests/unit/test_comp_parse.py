@@ -17,12 +17,13 @@ def test_em_dash_range():
     assert parse_comp_from_text("Compensation: $180k–220k base") == (180000, 220000)
 
 
-def test_hourly_slash_hr():
-    assert parse_comp_from_text("$45/hr") == (45, 45)
+def test_hourly_slash_hr_is_annualised():
+    """Hourly pay is stored as a yearly figure so it compares with comp_floor_usd."""
+    assert parse_comp_from_text("$45/hr") == (93_600, 93_600)
 
 
-def test_hourly_range_per_hour():
-    assert parse_comp_from_text("$45-75 per hour") == (45, 75)
+def test_hourly_range_per_hour_is_annualised():
+    assert parse_comp_from_text("$45-75 per hour") == (93_600, 156_000)
 
 
 def test_single_amount_with_keyword():

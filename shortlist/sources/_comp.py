@@ -4,10 +4,13 @@ Extracts (comp_min, comp_max) from strings like:
   "$200k - $240k"           → (200000, 240000)
   "$200,000 to $240,000"    → (200000, 240000)
   "$200K-240K"              → (200000, 240000)
-  "$45/hr"                  → (45, 45)
-  "$45-75 per hour"         → (45, 75)
+  "$45/hr"                  → (93600, 93600)
+  "$45-75 per hour"         → (93600, 156000)
   "USD 180k+"               → (180000, None)
   "Salary: 150-180k EUR"    → (150000, 180000)
+
+Hourly rates are annualised at full time (HOURS_PER_YEAR) so every result is
+a yearly figure, comparable with Prefs.comp_floor_usd.
 
 Returns (None, None) if no plausible amount is found. Heuristic only —
 some text contains revenue, head-count, or other dollar amounts that get
@@ -18,6 +21,9 @@ back here for description-text mining.
 from __future__ import annotations
 
 import re
+
+# Full-time hours in a year (40 h x 52 weeks), the usual annualising factor.
+HOURS_PER_YEAR = 2080
 
 # Match a single dollar amount: optional $, MUST start with a digit (otherwise
 # bare commas / dots match and produce empty captures), optional commas inside,
@@ -92,7 +98,7 @@ def parse_comp_from_text(text: str) -> tuple[int | None, int | None]:
             lo, hi = hi, lo
         if hourly:
             if 5 <= lo <= 500 and 5 <= hi <= 500:
-                return lo, hi
+                return lo * HOURS_PER_YEAR, hi * HOURS_PER_YEAR
         else:
             if 30_000 <= lo <= 5_000_000 and 30_000 <= hi <= 5_000_000:
                 return lo, hi
@@ -107,7 +113,7 @@ def parse_comp_from_text(text: str) -> tuple[int | None, int | None]:
         n = _to_int(m.group(1), m.group(2), hourly=hourly)
         if hourly:
             if 5 <= n <= 500:
-                return n, n
+                return n * HOURS_PER_YEAR, n * HOURS_PER_YEAR
         else:
             if 30_000 <= n <= 5_000_000:
                 return n, n
