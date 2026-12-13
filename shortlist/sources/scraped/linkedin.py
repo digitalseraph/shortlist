@@ -14,12 +14,15 @@ from bs4 import BeautifulSoup, Tag
 from pydantic import HttpUrl
 
 from shortlist.models import RawJob
-from shortlist.sources._browser import headless_context
+from shortlist.sources._browser import headless_context, open_results
 from shortlist.sources.base import Source
 
 logger = logging.getLogger(__name__)
 
 _BASE = "https://www.linkedin.com/jobs/search"
+# Every results URL has this in its path; a block redirects to sign-in.
+_RESULTS_PATH = "/jobs"
+_RESULTS_LIST = "ul.jobs-search__results-list"
 _BAN_MARKERS = (
     "authwall",
     "request a verification",
@@ -116,9 +119,15 @@ class LinkedInSource(Source):
         ]
 
     def fetch(self, since: datetime | None) -> Iterator[RawJob]:  # noqa: ARG002
-        return iter(asyncio.run(self._fetch_all()))
+        # Jobs found before a block are still yielded (and stored by the
+        # caller); the ban is raised afterwards so the source cools down.
+        jobs, ban = asyncio.run(self._fetch_all())
+        yield from jobs
+        if ban:
+            raise LinkedInBanDetectedError(ban)
 
-    async def _fetch_all(self) -> list[RawJob]:
+    async def _fetch_all(self) -> tuple[list[RawJob], str | None]:
+        """All jobs found, and why LinkedIn blocked us (None if it did not)."""
         out: list[RawJob] = []
         async with headless_context() as ctx:
             page = await ctx.new_page()
@@ -126,12 +135,22 @@ class LinkedInSource(Source):
                 for url in pages:
                     logger.info("linkedin: fetching %s", url)
                     try:
-                        await page.goto(url, wait_until="domcontentloaded")
-                        await page.wait_for_selector("ul.jobs-search__results-list", timeout=15_000)
+                        blocked = await open_results(
+                            page,
+                            url,
+                            selector=_RESULTS_LIST,
+                            expected_path=_RESULTS_PATH,
+                            markers=_BAN_MARKERS,
+                        )
                     except Exception as e:  # noqa: BLE001
                         logger.warning("linkedin: load failed: %s", e)
                         break
-                    html = await page.content()
-                    out.extend(parse_search_html(html))
+                    if blocked:
+                        logger.warning("linkedin: blocked (%s); stopping", blocked)
+                        return out, blocked
+                    try:
+                        out.extend(parse_search_html(await page.content()))
+                    except LinkedInBanDetectedError as e:
+                        return out, f"{e} at {page.url}"
                     await asyncio.sleep(self._rate)
-        return out
+        return out, None
