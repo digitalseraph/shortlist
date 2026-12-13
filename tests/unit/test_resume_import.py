@@ -50,6 +50,60 @@ def test_pdf_words_drawn_separately_stay_on_one_line() -> None:
     assert extract_text(buf.getvalue(), "resume.pdf") == "Certified educator with seven years"
 
 
+def _pdf_with_small_caps_heading() -> bytes:
+    """Mimic Word's small caps export: the heading "Work" is drawn as "W" plus
+    lowercase glyphs whose ToUnicode entries map to NUL, with the real letters
+    carried only in /ActualText spans.
+    """
+    pytest.importorskip("reportlab")
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import ContentStream, DecodedStreamObject, NameObject
+    from reportlab.pdfgen.canvas import Canvas
+
+    buf = io.BytesIO()
+    canvas = Canvas(buf)
+    canvas.drawString(72, 720, "W")  # only here to register Helvetica as /F1
+    canvas.save()
+
+    writer = PdfWriter(clone_from=PdfReader(buf))
+    page = writer.pages[0]
+    spans = b"".join(
+        b"/Span<</ActualText (%s)>> BDC (%s) Tj EMC " % (c, c) for c in (b"o", b"r", b"k")
+    )
+    content = ContentStream(None, writer)
+    content.set_data(b"BT /F1 12 Tf 72 720 Td (W) Tj " + spans + b"ET")
+    page.replace_contents(content)
+
+    to_unicode = DecodedStreamObject()
+    to_unicode.set_data(
+        b"/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n"
+        b"/CMapName /SmallCaps def /CMapType 2 def\n"
+        b"1 begincodespacerange <00> <FF> endcodespacerange\n"
+        b"1 beginbfchar <57> <0057> endbfchar\n"
+        b"3 beginbfchar <6F> <0000> <72> <0000> <6B> <0000> endbfchar\n"
+        b"endcmap CMapName currentdict /CMap defineresource pop end end\n"
+    )
+    font = page["/Resources"]["/Font"]["/F1"].get_object()
+    font[NameObject("/ToUnicode")] = writer._add_object(to_unicode)
+
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
+def test_pdf_small_caps_heading_is_read_from_actual_text() -> None:
+    """pypdf turns the NUL-mapped glyphs into NULs; the fallback must recover "Work"."""
+    assert extract_text(_pdf_with_small_caps_heading(), "resume.pdf") == "Work"
+
+
+def test_pdf_unreadable_characters_never_reach_the_text(monkeypatch: pytest.MonkeyPatch) -> None:
+    """If the fallback cannot read the glyphs either, strip them rather than show NULs."""
+    import shortlist.resume_import as resume_import
+
+    monkeypatch.setattr(resume_import, "_pdfium_pages", lambda data: iter(["W￾￾￾"]))
+    assert extract_text(_pdf_with_small_caps_heading(), "resume.pdf") == "W"
+
+
 def test_docx_is_extracted() -> None:
     from docx import Document
 

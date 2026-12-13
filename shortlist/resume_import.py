@@ -10,7 +10,7 @@ from __future__ import annotations
 import io
 import re
 import zipfile
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 MAX_RESUME_BYTES = 2 * 1024 * 1024
@@ -27,6 +27,9 @@ MAX_RESUME_UNCOMPRESSED_BYTES = 32 * 1024 * 1024
 
 _PDF_MAGIC = b"%PDF-"
 _ZIP_MAGIC = b"PK\x03\x04"  # a .docx is a zip container
+# What PDF extractors emit for a glyph they cannot map to a character: NUL from
+# a broken ToUnicode entry, or the replacement/non-characters some substitute.
+_UNREADABLE = re.compile("[\x00�￾]")
 
 
 class UnsupportedResumeError(ValueError):
@@ -65,20 +68,45 @@ def _tidy_layout(text: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
 
 
+def _pypdf_pages(data: bytes) -> Iterator[str]:
+    from pypdf import PdfReader
+
+    reader = PdfReader(io.BytesIO(data))
+    # Plain mode starts a new line for every separately placed run of text,
+    # and Google Docs places each word on its own, giving one word per line.
+    # Layout mode groups text by position on the page instead.
+    for page in reader.pages:
+        yield _tidy_layout(page.extract_text(extraction_mode="layout") or "")
+
+
+def _pdfium_pages(data: bytes) -> Iterator[str]:
+    import pypdfium2 as pdfium  # type: ignore[import-untyped]
+
+    pdf = pdfium.PdfDocument(data)
+    try:
+        for page in pdf:
+            yield _tidy_layout(page.get_textpage().get_text_range())
+    finally:
+        pdf.close()
+
+
+def _unreadable_count(text: str) -> int:
+    return len(_UNREADABLE.findall(text))
+
+
 def _from_pdf(data: bytes) -> str:
     if not data.startswith(_PDF_MAGIC):
         raise UnsupportedResumeError("file does not look like a PDF")
-    from pypdf import PdfReader
 
     try:
-        reader = PdfReader(io.BytesIO(data))
-        # Plain mode starts a new line for every separately placed run of text,
-        # and Google Docs places each word on its own, giving one word per line.
-        # Layout mode groups text by position on the page instead.
-        pages = (
-            _tidy_layout(page.extract_text(extraction_mode="layout") or "") for page in reader.pages
-        )
-        return _join_capped(pages, "\n\n")
+        text = _join_capped(_pypdf_pages(data), "\n\n")
+        if _UNREADABLE.search(text):
+            # Word exports small caps as glyphs mapped to NUL, keeping the real
+            # letters in /ActualText. pypdf ignores ActualText; pdfium reads it.
+            fallback = _join_capped(_pdfium_pages(data), "\n\n")
+            if _unreadable_count(fallback) < _unreadable_count(text):
+                text = fallback
+        return _UNREADABLE.sub("", text)
     except UnsupportedResumeError:
         raise
     except Exception as exc:

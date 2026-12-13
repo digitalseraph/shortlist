@@ -28,6 +28,7 @@ dependencies = [
     "python-multipart>=0.0.31",
     "pypdf>=6.1",
     "python-docx>=1.2",
+    "pypdfium2>=5.15.2",
 ]
 
 [project.optional-dependencies]
