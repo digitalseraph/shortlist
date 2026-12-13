@@ -4,9 +4,17 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+import httpx
 import pytest
+from tenacity import RetryCallState
 
-from shortlist.sources.ats.workday import WorkdaySite, parse_posted_on, parse_site
+from shortlist.sources.ats.workday import (
+    WorkdaySite,
+    _is_retryable,
+    _retry_wait,
+    parse_posted_on,
+    parse_site,
+)
 
 WELLSTAR = WorkdaySite(
     host="wellstar.wd1.myworkdayjobs.com",
@@ -91,3 +99,32 @@ def test_parse_posted_on_relative_phrases(text: str, days_back: int) -> None:
 @pytest.mark.parametrize("text", [None, "", "Posted recently"])
 def test_parse_posted_on_unknown_returns_none(text: str | None) -> None:
     assert parse_posted_on(text, NOW) is None
+
+
+def _status_error(code: int, headers: dict[str, str] | None = None) -> httpx.HTTPStatusError:
+    request = httpx.Request("GET", "https://acme.wd1.myworkdayjobs.com/wday/cxs/acme/x/jobs")
+    response = httpx.Response(code, headers=headers or {}, request=request)
+    return httpx.HTTPStatusError("err", request=request, response=response)
+
+
+def _state_after(exc: BaseException) -> RetryCallState:
+    state = RetryCallState(retry_object=None, fn=None, args=(), kwargs={})  # type: ignore[arg-type]
+    state.set_exception((type(exc), exc, None))
+    return state
+
+
+def test_only_rate_limits_server_errors_and_network_errors_are_retried() -> None:
+    assert _is_retryable(_status_error(429))
+    assert _is_retryable(_status_error(503))
+    assert _is_retryable(httpx.ConnectError("down"))
+    assert not _is_retryable(_status_error(404))  # a closed posting won't come back
+
+
+def test_rate_limit_waits_for_retry_after() -> None:
+    assert _retry_wait(_state_after(_status_error(429, {"Retry-After": "7"}))) == 7
+    assert _retry_wait(_state_after(_status_error(429, {"Retry-After": "600"}))) == 60  # capped
+    assert _retry_wait(_state_after(_status_error(429))) == 15  # no header: default pause
+
+
+def test_other_errors_back_off_briefly() -> None:
+    assert 0 < _retry_wait(_state_after(_status_error(503))) <= 8

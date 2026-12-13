@@ -33,9 +33,10 @@ from urllib.parse import urlparse
 import httpx
 from pydantic import HttpUrl
 from tenacity import (
+    RetryCallState,
     before_sleep_log,
     retry,
-    retry_if_exception_type,
+    retry_if_exception,
     stop_after_attempt,
     wait_exponential_jitter,
 )
@@ -166,6 +167,36 @@ def _normalize(
     )
 
 
+_RATE_LIMIT_WAIT_S = 15.0  # pause after a 429 that gives no Retry-After
+_MAX_RETRY_AFTER_S = 60.0
+_backoff = wait_exponential_jitter(initial=1, max=8)
+
+
+def _is_retryable(exc: BaseException) -> bool:
+    """Rate limits, server errors and network failures; never other 4xx."""
+    if isinstance(exc, httpx.TransportError):
+        return True
+    if isinstance(exc, httpx.HTTPStatusError):
+        code = exc.response.status_code
+        return code == 429 or code >= 500
+    return False
+
+
+def _retry_wait(state: RetryCallState) -> float:
+    """Wait out a 429 (Retry-After, capped); otherwise a short jittered backoff.
+
+    Wellstar answered detail calls 1 s apart with 429s (2026-12-13), and a 1-3 s
+    backoff only drew more of them.
+    """
+    exc = state.outcome.exception() if state.outcome else None
+    if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 429:
+        try:
+            return min(float(exc.response.headers.get("Retry-After", "")), _MAX_RETRY_AFTER_S)
+        except ValueError:
+            return _RATE_LIMIT_WAIT_S
+    return float(_backoff(state))
+
+
 class WorkdayClient:
     def __init__(self, *, timeout: float = 20.0):
         self._client = httpx.Client(
@@ -178,9 +209,9 @@ class WorkdayClient:
             self._client.close()
 
     @retry(
-        retry=retry_if_exception_type((httpx.HTTPStatusError, httpx.TransportError)),
-        stop=stop_after_attempt(3),
-        wait=wait_exponential_jitter(initial=1, max=8),
+        retry=retry_if_exception(_is_retryable),
+        stop=stop_after_attempt(4),
+        wait=_retry_wait,
         before_sleep=before_sleep_log(logger, logging.WARNING),
         reraise=True,
     )
@@ -217,7 +248,7 @@ class WorkdaySource(Source):
         queries: list[str],
         *,
         max_pages: int = 3,
-        delay_s: float = 1.0,
+        delay_s: float = 2.0,
         client: WorkdayClient | None = None,
     ):
         self._sites: list[WorkdaySite] = []

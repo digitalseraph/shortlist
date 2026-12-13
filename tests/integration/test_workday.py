@@ -146,7 +146,7 @@ def test_server_error_on_one_site_does_not_stop_the_next(
     with caplog.at_level(logging.WARNING, logger="shortlist.sources.ats.workday"):
         out = list(src.fetch(since=None))
 
-    assert broken.call_count == 3  # retried, then given up
+    assert broken.call_count == 4  # retried, then given up
     assert len(out) == 3
     assert any("choa.wd12.myworkdayjobs.com" in r.getMessage() for r in caplog.records)
 
