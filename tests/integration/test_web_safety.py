@@ -92,8 +92,12 @@ def test_htmx_is_served_locally_not_from_a_cdn(client: TestClient) -> None:
 def test_toast_is_a_live_region_and_switcher_has_a_label(client: TestClient) -> None:
     profiles.create("david", "David")
     page = client.get("/p/david/").text
-    assert '<div id="toast" role="status" aria-live="polite" aria-atomic="true">' in page
-    assert 'class="profile-switcher" aria-label="Person"' in page
+    assert (
+        '<div id="toast" class="toast-region" role="status" aria-live="polite" '
+        'aria-atomic="true">' in page
+    )
+    assert '<label for="person-switcher">Person</label>' in page
+    assert '<select id="person-switcher"' in page
 
 
 def test_error_toast_is_announced_as_an_alert(client: TestClient) -> None:

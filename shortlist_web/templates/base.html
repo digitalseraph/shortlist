@@ -4,7 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Shortlist{% endblock %}</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/static/fonts/AtkinsonHyperlegibleNext-Regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/style.css">
+  <script>document.documentElement.classList.add("js");</script>
   <script src="/static/htmx.min.js"></script>
   <script>
     // HTMX 2.x by default refuses to swap 4xx/5xx responses, so error toasts
@@ -20,37 +23,77 @@
   </script>
 </head>
 <body>
-  <header>
-    <nav>
-      <a href="/p/{{ active.slug }}/">Jobs</a>
-      <a href="/p/{{ active.slug }}/applications">Applications</a>
-      <a href="/p/{{ active.slug }}/costs">Costs</a>
-      <a href="/p/{{ active.slug }}/resume">Resume</a>
-      <a href="/p/{{ active.slug }}/sources">Sources</a>
-      <a href="/p/{{ active.slug }}/settings">Settings</a>
-      <a href="/p/{{ active.slug }}/logs">Logs</a>
-    </nav>
-    <select class="profile-switcher" aria-label="Person" onchange="location.href=this.value">
-      {% for p in all_profiles %}
-      <option value="/p/{{ p.slug }}{{ switch_suffix }}" {% if p.slug == active.slug %}selected{% endif %}>
-        {{ p.display_name }}
-      </option>
-      {% endfor %}
-      <option value="/profiles">Manage people…</option>
-    </select>
-    <div class="actions">
-      <button hx-post="/p/{{ active.slug }}/fetch" hx-disabled-elt="this" hx-target="#toast" hx-swap="innerHTML">Fetch</button>
-      <button hx-post="/p/{{ active.slug }}/rank?mode=no-llm" hx-disabled-elt="this" hx-target="#toast" hx-swap="innerHTML"
-              title="cosine score every job — free">Rank All</button>
-      <button hx-post="/p/{{ active.slug }}/jobs/purge-untailored"
-              hx-target="#toast" hx-swap="innerHTML"
-              hx-confirm="Delete all jobs except tailored ones? This cannot be undone."
-              class="danger"
-              title="keep tailored jobs only — destructive">Purge Untailored</button>
+  <a class="skip-link" href="#main">Skip to content</a>
+{% if active %}
+  {% set base = "/p/" ~ active.slug %}
+  {% macro nav_link(key, href, label, extra="") %}
+    <li><a href="{{ href }}"{% if section == key %} aria-current="page"{% endif %}>{{ label }}{% if extra %} <span class="count">{{ extra }}</span>{% endif %}</a></li>
+  {% endmacro %}
+  <div class="app">
+    <aside class="sidebar">
+      <div class="sidebar-top">
+        <a class="brand" href="{{ base }}/">Shortlist</a>
+        <button type="button" class="menu-toggle btn-small" aria-expanded="false" aria-controls="sidebar-body">Menu</button>
+      </div>
+      <div class="sidebar-body" id="sidebar-body">
+        <div class="switcher">
+          <label for="person-switcher">Person</label>
+          <select id="person-switcher" onchange="location.href=this.value">
+            {% for p in all_profiles %}
+            <option value="/p/{{ p.slug }}{{ switch_suffix }}" {% if p.slug == active.slug %}selected{% endif %}>{{ p.display_name }}</option>
+            {% endfor %}
+            <option value="/profiles">Add or remove people</option>
+          </select>
+        </div>
+        <nav aria-label="Pages">
+          <ul class="nav-list">
+            {% if setup and setup.show %}{{ nav_link("start", base ~ "/start", "Getting started", setup.done ~ " of " ~ setup.required) }}{% endif %}
+            {{ nav_link("jobs", base ~ "/", "Jobs") }}
+            {{ nav_link("applications", base ~ "/applications", "Applications") }}
+            {{ nav_link("resume", base ~ "/resume", "Resume") }}
+            {{ nav_link("sources", base ~ "/sources", "Sources") }}
+            {{ nav_link("settings", base ~ "/settings", "Preferences") }}
+          </ul>
+        </nav>
+        <nav aria-label="More pages">
+          <ul class="nav-list nav-secondary">
+            {% if not (setup and setup.show) %}{{ nav_link("start", base ~ "/start", "Getting started") }}{% endif %}
+            {{ nav_link("costs", base ~ "/costs", "Costs") }}
+            {{ nav_link("logs", base ~ "/logs", "Logs") }}
+            <li><a href="/profiles">People</a></li>
+          </ul>
+        </nav>
+        {% if setup and setup.show %}
+        <div class="setup-progress">
+          <a href="{{ base }}/start">
+            <span class="setup-label" id="setup-label">Setup {{ setup.done }} of {{ setup.required }}</span>
+            <progress value="{{ setup.done }}" max="{{ setup.required }}" aria-labelledby="setup-label"></progress>
+          </a>
+        </div>
+        {% endif %}
+      </div>
+    </aside>
+    <div class="main-col">
+      <div id="toast" class="toast-region" role="status" aria-live="polite" aria-atomic="true"></div>
+      <div aria-live="polite">{% include "_activity.html" %}</div>
+      {% if from_start and step %}{% include "_step_banner.html" %}{% endif %}
+      <main id="main" tabindex="-1">{% block content %}{% endblock %}</main>
     </div>
+  </div>
+  <script>
+    // Under 760px the sidebar folds into a top bar; this opens and closes it.
+    document.querySelector(".menu-toggle").addEventListener("click", (e) => {
+      const open = e.currentTarget.getAttribute("aria-expanded") !== "true";
+      e.currentTarget.setAttribute("aria-expanded", String(open));
+      document.getElementById("sidebar-body").classList.toggle("is-open", open);
+    });
+  </script>
+{% else %}
+  <header class="plain-top">
+    <a class="brand" href="/">Shortlist</a>
   </header>
-  <div id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
-  <div id="status-feed" hx-get="/p/{{ active.slug }}/status" hx-trigger="load, every 2s" hx-swap="innerHTML"></div>
-  <main>{% block content %}{% endblock %}</main>
+  <div id="toast" class="toast-region" role="status" aria-live="polite" aria-atomic="true"></div>
+  <main id="main" class="plain-main" tabindex="-1">{{ self.content() }}</main>
+{% endif %}
 </body>
 </html>

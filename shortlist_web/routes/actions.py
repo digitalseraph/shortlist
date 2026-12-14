@@ -18,9 +18,13 @@ from shortlist.sources import catalog
 from shortlist.store import db as store_db
 from shortlist.store import runs
 from shortlist_tui.workers import auto_rank, fetch_all, rank_all, rerank_selected, tailor_one
+from shortlist_web import activity
 from shortlist_web.routes._shared import get_env, profile_dep, toast
 
 router = APIRouter()
+
+# Fired by every button that starts a run, so the activity panel starts polling.
+_STARTED = "run-started"
 
 _LOG_MAX = 200
 
@@ -114,7 +118,7 @@ def _config_or_toast(request: Request) -> Config | HTMLResponse:
     if not cfg_path.exists():
         return toast(
             request,
-            f"{cfg_path} not found — create it from Settings, or run `shortlist config init`",
+            f"{cfg_path} not found. Create it from Settings, or run `shortlist config init`",
             "error",
             code=400,
         )
@@ -160,7 +164,7 @@ def fetch(
     if not _claim(request.app, profile, "fetch"):
         return _busy(request, profile, "fetch")
     background.add_task(_fetch_then_rank, request.app, profile, prefs)
-    return toast(request, "fetch started", "info")
+    return toast(request, "Finding new jobs. You can keep working.", "info", trigger=_STARTED)
 
 
 def _fetch_then_rank(app: Any, profile: Profile, prefs: Prefs) -> None:
@@ -243,8 +247,12 @@ def rank(
             progress=_progress(app, slug),
         ),
     )
-    label = "rank started (LLM)" if client else "rank started (cosine only)"
-    return toast(request, label, "info")
+    label = (
+        "Scoring jobs with AI. This takes a few minutes."
+        if client
+        else "Scoring jobs. This takes a minute or two."
+    )
+    return toast(request, label, "info", trigger=_STARTED)
 
 
 @router.post("/rank/selected", response_class=HTMLResponse)
@@ -256,7 +264,7 @@ def rank_selected(
 ) -> HTMLResponse:
     """LLM-rerank the user's checkbox selection from the job list."""
     if not job_ids:
-        return toast(request, "no jobs selected", "error", code=400)
+        return toast(request, "Tick at least one job to double-check.", "error", code=400)
     setup = _paid_setup(request, profile)
     if isinstance(setup, HTMLResponse):
         return setup
@@ -281,7 +289,9 @@ def rank_selected(
             progress=_progress(app, slug),
         ),
     )
-    return toast(request, f"reranking {len(ids)} job(s)…", "info")
+    noun = "job" if len(ids) == 1 else "jobs"
+    message = f"Double-checking {len(ids)} {noun} with AI."
+    return toast(request, message, "info", trigger=_STARTED)
 
 
 @router.post("/tailor/{job_id}", response_class=HTMLResponse)
@@ -319,7 +329,16 @@ def tailor(
             anthropic_client=client,
         ),
     )
-    return toast(request, f"tailoring job {job_id}…", "info")
+    company = _company(db_path, job_id)
+    message = f"Writing a tailored resume for {company}. About a minute."
+    return toast(request, message, "info", trigger=_STARTED)
+
+
+def _company(db_path: Any, job_id: int) -> str:
+    """The job's employer for messages, or a neutral fallback."""
+    with store_db.connect(db_path) as conn:
+        row = conn.execute("SELECT company FROM jobs WHERE id = ?", (job_id,)).fetchone()
+    return str(row[0]) if row else "this job"
 
 
 @router.post("/jobs/purge-untailored", response_class=HTMLResponse)
@@ -327,12 +346,31 @@ def purge_untailored(request: Request, profile: Profile = Depends(profile_dep)) 
     """Delete every job that has no tailor_outputs row. Destructive."""
     n = store_db.purge_untailored(profile.db_path)
     _append_log(request.app, profile.slug, f"purge: deleted {n} untailored job(s)")
-    return toast(request, f"deleted {n} untailored job(s)", "info")
+    noun = "job" if n == 1 else "jobs"
+    message = f"Deleted {n} {noun} you hadn't tailored."
+    return toast(request, message, "success", trigger="run-finished")
+
+
+@router.get("/activity", response_class=HTMLResponse)
+def activity_panel(
+    request: Request, profile: Profile = Depends(profile_dep), was_running: bool = False
+) -> HTMLResponse:
+    """The activity panel. When a run the last poll saw has ended, fire
+    "run-finished" so the job list and checklist refresh themselves."""
+    panel = activity.build(request.app, profile, was_running=was_running)
+    html = (
+        get_env(request)
+        .get_template("_activity.html")
+        .render(request=request, active=profile, activity=panel)
+    )
+    finished = was_running and not panel.running
+    return HTMLResponse(html, headers={"HX-Trigger": "run-finished"} if finished else None)
 
 
 @router.get("/status", response_class=HTMLResponse)
 def status(request: Request, profile: Profile = Depends(profile_dep)) -> HTMLResponse:
-    """HTMX-polled status feed, scoped to this profile."""
+    """The old in-memory status feed, scoped to this profile. Kept as an alias;
+    pages now use /activity, which reads the saved run history."""
     log: list[tuple[str, str, str]] = list(getattr(request.app.state, "task_log", []))
     mine = [f"[{stamp}] {msg}" for slug, stamp, msg in log if slug == profile.slug]
     html = (

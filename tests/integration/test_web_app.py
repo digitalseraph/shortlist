@@ -149,7 +149,7 @@ def test_applications_move_valid_transition(client: tuple[TestClient, Profile]) 
 
     r = tc.post(f"{PREFIX}/applications/move/{jid}", data={"status": "applied"})
     assert r.status_code == 200
-    assert 'class="toast info"' in r.text
+    assert 'class="toast tone-info' in r.text
 
     job = next(j for j in list_jobs(prof.db_path) if j.id == jid)
     assert job.status == "applied"
@@ -165,7 +165,7 @@ def test_applications_move_invalid_transition(client: tuple[TestClient, Profile]
     # tailored → interview is not allowed
     r = tc.post(f"{PREFIX}/applications/move/{jid}", data={"status": "interview"})
     assert r.status_code == 400
-    assert 'class="toast error"' in r.text
+    assert 'class="toast tone-error' in r.text
 
 
 def test_applications_move_escapes_status_in_error(client: tuple[TestClient, Profile]) -> None:

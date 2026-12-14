@@ -18,7 +18,7 @@
   function refreshColumn(col) {
     const cards = col.querySelectorAll('.card').length;
     const count = col.querySelector('.count');
-    if (count) count.textContent = `(${cards})`;
+    if (count) count.textContent = String(cards);
     const empty = col.querySelector('.empty');
     if (empty) empty.toggleAttribute('hidden', cards > 0);
   }

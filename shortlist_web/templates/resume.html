@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Resume - {{ active.display_name }}{% endblock %}
+{% block title %}Resume - {{ active.display_name }} - Shortlist{% endblock %}
 {% block content %}
 {% set base = "/p/" ~ active.slug ~ "/resume" %}
 <h1>Resume - {{ active.display_name }}</h1>
@@ -25,7 +25,7 @@
     </td>
     <td class="dim">{{ r.modified.strftime("%Y-%m-%d %H:%M") }}</td>
     <td>
-      <a href="{{ base }}/export.pdf?resume={{ r.name }}" download>PDF</a> ·
+      <a href="{{ base }}/export.pdf?resume={{ r.name }}" download>PDF</a>
       <a href="{{ base }}/export.docx?resume={{ r.name }}" download>Word</a>
     </td>
     <td>{% if not r.is_active and r.name != "main" %}<a href="{{ base }}?resume={{ r.name }}&delete=1">Delete</a>{% endif %}</td>
@@ -67,7 +67,7 @@
 
 <p>
   Formatted copy of {{ resume }}:
-  <a href="{{ base }}/export.pdf?resume={{ resume }}" download>Download PDF</a> ·
+  <a href="{{ base }}/export.pdf?resume={{ resume }}" download>Download PDF</a>
   <a href="{{ base }}/export.docx?resume={{ resume }}" download>Download Word</a>
   <span class="dim small">Save first - downloads use the last saved version.</span>
   {% if pdf_pages %}<br><span class="dim small">Last PDF export: {{ pdf_pages }} page{{ "s" if pdf_pages != 1 }}{% if pdf_pages > 1 %} - most resumes fit on one{% endif %}.</span>{% endif %}

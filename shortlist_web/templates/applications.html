@@ -1,24 +1,25 @@
 {% extends "base.html" %}
-{% block title %}Applications — Shortlist{% endblock %}
+{% block title %}Applications - {{ active.display_name }} - Shortlist{% endblock %}
 {% block content %}
 <h1>Applications</h1>
-<p class="dim small">Drag cards between columns to update status. Invalid transitions are blocked.</p>
+<p class="muted">Move a card when something changes, by dragging it to another column.</p>
 <div class="kanban">
   {% for col in columns %}
   <section class="kanban-col" data-status="{{ col }}">
-    <h2>{{ col }} <span class="count">({{ by_status[col] | length }})</span></h2>
+    <h2>{{ col }} <span class="count">{{ by_status[col] | length }}</span></h2>
     <div class="kanban-cards" data-status="{{ col }}">
       {% for row in by_status[col] %}
       <article class="card"
                draggable="true"
                data-job-id="{{ row.id }}"
                data-status="{{ col }}">
-        <a href="/p/{{ active.slug }}/job/{{ row.id }}"><strong>{{ row.company }}</strong> — {{ row.title }}</a>
-        <p class="dim">{{ row.location }}{% if row.comp_display != "—" %} · {{ row.comp_display }}{% endif %}</p>
+        <a href="/p/{{ active.slug }}/job/{{ row.id }}"><strong>{{ row.title }}</strong></a>
+        <p>{{ row.company }}</p>
+        {% if row.location %}<p class="dim">{{ row.location }}</p>{% endif %}
       </article>
       {% endfor %}
     </div>
-    <p class="empty dim"{% if by_status[col] | length %} hidden{% endif %}>—</p>
+    <p class="empty dim"{% if by_status[col] | length %} hidden{% endif %}>Nothing here yet</p>
   </section>
   {% endfor %}
 </div>

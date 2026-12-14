@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Settings — Shortlist{% endblock %}
+{% block title %}Preferences - {{ active.display_name }} - Shortlist{% endblock %}
 
 {% macro err(errors, name) %}{% if errors.get(name) %}<span class="error small">{{ errors[name] }}</span>{% endif %}{% endmacro %}
 
@@ -40,8 +40,9 @@
 {% endmacro %}
 
 {% block content %}
-<h1>Settings</h1>
-{% if note %}<p class="dim">{{ note }}</p>{% endif %}
+<h1>Preferences</h1>
+<p class="muted">What {{ active.display_name }} is looking for and where. Jobs that miss these are hidden on the Jobs page.</p>
+{% if note %}<p class="toast tone-success" role="status">{{ note }}</p>{% endif %}
 
 <section class="settings-section">
   <h2>Search preferences</h2>
@@ -88,9 +89,9 @@
 </section>
 {% endif %}
 
-<section class="settings-section">
-  <h2>Shared configuration</h2>
-  <p class="dim small">Used by every profile. The API key itself is never stored here, only the name of the environment variable that holds it.</p>
+<details class="settings-section" id="shared"{% if config_errors %} open{% endif %}>
+  <summary>Shared settings (for whoever set up Shortlist)</summary>
+  <p class="dim small">These apply to everyone. The API key itself is never stored here, only the name of the environment variable that holds it.</p>
   {{ err(config_errors, "_form") }}
   <form method="post" action="/p/{{ active.slug }}/settings/config/form" class="settings-form">
     <fieldset>
@@ -113,7 +114,7 @@
     </fieldset>
     <div><button type="submit">Save configuration</button></div>
   </form>
-</section>
+</details>
 
 <details class="settings-section" {% if config_error or prefs_error %}open{% endif %}>
   <summary>Advanced: edit YAML</summary>
@@ -136,5 +137,9 @@
 </details>
 
 <datalist id="place-options"></datalist>
+<script>
+  // Links to #shared (the getting-started AI step) open the collapsed section.
+  if (location.hash === "#shared") document.getElementById("shared").open = true;
+</script>
 <script src="/static/settings.js" defer></script>
 {% endblock %}
