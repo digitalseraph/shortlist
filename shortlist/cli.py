@@ -342,6 +342,7 @@ def fetch(
                 continue
             try:
                 n = 0
+                src.remember(store_db.source_urls(db, src.name))
                 for raw in src.fetch(since=store_db.source_last_fetched(db, src.name)):
                     store_db.upsert_job(db, raw)
                     n += 1

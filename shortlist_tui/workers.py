@@ -140,6 +140,7 @@ def _fetch_all(db_path: Path, prefs: Prefs, *, progress: ProgressFn | None = Non
         on(f"fetch[{src.name}]: starting…")
         try:
             n = 0
+            src.remember(store_db.source_urls(db_path, src.name))
             for raw in src.fetch(since=store_db.source_last_fetched(db_path, src.name)):
                 store_db.upsert_job(db_path, raw)
                 total += 1

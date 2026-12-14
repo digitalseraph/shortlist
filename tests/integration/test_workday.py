@@ -116,17 +116,20 @@ def test_fetch_stops_at_max_pages() -> None:
 
 
 @respx.mock
-def test_fetch_skips_detail_for_postings_older_than_since() -> None:
+def test_fetch_skips_detail_only_for_postings_already_stored() -> None:
+    """Old but never-fetched postings (e.g. after a 429) still get fetched."""
     _mock_wellstar()
+    page1 = _load("search_page1.json")["jobPostings"]
+    stored = f"https://wellstar.wd1.myworkdayjobs.com/wellstarcareers{page1[1]['externalPath']}"
 
     src = WorkdaySource([WELLSTAR], ["epic"], delay_s=0)
-    out = list(src.fetch(since=datetime.now(UTC) - timedelta(days=7)))
+    src.remember({stored})
+    # A `since` after every posting must not hide postings that were never stored.
+    out = list(src.fetch(since=datetime.now(UTC) - timedelta(minutes=5)))
 
-    # Only "Posted 2 Days Ago" is newer than `since`; the two "30+ Days Ago"
-    # postings are dropped before their detail call.
-    assert [j.external_id for j in out] == ["wellstar:JR-82078"]
+    assert [j.external_id for j in out] == ["wellstar:JR-82078", "wellstar:JR-63692"]
     get_calls = [c for c in respx.calls if c.request.method == "GET"]
-    assert len(get_calls) == 1
+    assert len(get_calls) == 2
 
 
 @respx.mock

@@ -23,3 +23,10 @@ class Source(ABC):
     def fetch(self, since: datetime | None) -> Iterator[RawJob]:
         """Yield jobs posted/updated at-or-after `since`. Iterator, not list,
         so callers can persist as they go."""
+
+    def remember(self, urls: set[str]) -> None:  # noqa: B027 - optional hook
+        """Tell the source which posting URLs are already stored.
+
+        Sources with a costly per-posting request use this to skip only those,
+        instead of trusting `since`, which skips postings a failed run missed.
+        """

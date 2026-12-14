@@ -296,6 +296,12 @@ def mark_source_fetched(path: Path, name: str, when: datetime) -> None:
         )
 
 
+def source_urls(path: Path, name: str) -> set[str]:
+    """URLs of every job stored from one source."""
+    with connect(path) as conn:
+        return {row[0] for row in conn.execute("SELECT url FROM jobs WHERE source = ?", (name,))}
+
+
 def source_last_fetched(path: Path, name: str) -> datetime | None:
     """Return the last fetch time for a source, or None if never fetched."""
     with connect(path) as conn:

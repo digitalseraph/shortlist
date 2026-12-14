@@ -258,3 +258,26 @@ def test_contacts_cascade_delete_with_application(db_path: Path):
     with connect(db_path) as conn:
         rows = conn.execute("SELECT COUNT(*) FROM contacts").fetchone()
     assert rows[0] == 0
+
+
+def test_source_urls_lists_stored_urls_for_one_source(tmp_path):
+    from datetime import UTC, datetime
+
+    from shortlist.models import RawJob
+    from shortlist.store import db as store_db
+
+    db = tmp_path / "db.sqlite"
+    store_db.migrate(db)
+    for source, eid in (("workday", "a"), ("workday", "b"), ("lever", "c")):
+        store_db.upsert_job(
+            db,
+            RawJob(
+                source=source,
+                external_id=eid,
+                company="Acme",
+                title="Analyst",
+                url=f"https://example.com/{eid}",
+                posted_at=datetime(2026, 12, 1, tzinfo=UTC),
+            ),
+        )
+    assert store_db.source_urls(db, "workday") == {"https://example.com/a", "https://example.com/b"}

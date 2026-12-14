@@ -241,6 +241,10 @@ class WorkdayClient:
         return self._send("GET", f"{self._api_base(site)}{external_path}")
 
 
+def _last_segment(url_or_path: str) -> str:
+    return url_or_path.rstrip("/").rsplit("/", 1)[-1]
+
+
 class WorkdaySource(Source):
     """Searches a set of Workday career sites for each configured query.
 
@@ -273,7 +277,13 @@ class WorkdaySource(Source):
         # Skips the detail call for titles that could never pass the person's
         # filter: Workday's search is fuzzy (PACS also finds PACU nursing jobs).
         self._title_filter = title_filter
+        self._known: set[str] = set()  # last URL segments of stored postings
         self._requested = False
+
+    def remember(self, urls: set[str]) -> None:
+        # Compare by the last path segment ("Title_JR-82078"): the stored URL may be
+        # Workday's externalUrl or one built from the posting path.
+        self._known = {_last_segment(u) for u in urls}
 
     def _pause(self) -> None:
         """Sleep between requests (not before the first) to stay polite."""
@@ -281,7 +291,7 @@ class WorkdaySource(Source):
             time.sleep(self._delay_s)
         self._requested = True
 
-    def fetch(self, since: datetime | None) -> Iterator[RawJob]:
+    def fetch(self, since: datetime | None) -> Iterator[RawJob]:  # noqa: ARG002 - see remember()
         now = datetime.now(UTC)
         seen: set[tuple[str, str]] = set()
         progress = {"progress": True}  # kept in the run log; see shortlist.store.runs
@@ -290,7 +300,7 @@ class WorkdaySource(Source):
             logger.info("workday: searching %s (%d of %d)", site.company, n, total, extra=progress)
             found = 0
             try:
-                for job in self._fetch_site(site, since, now, seen):
+                for job in self._fetch_site(site, now, seen):
                     found += 1
                     yield job
             except (httpx.HTTPError, ValueError, KeyError) as e:
@@ -300,7 +310,6 @@ class WorkdaySource(Source):
     def _fetch_site(
         self,
         site: WorkdaySite,
-        since: datetime | None,
         now: datetime,
         seen: set[tuple[str, str]],
     ) -> Iterator[RawJob]:
@@ -313,9 +322,8 @@ class WorkdaySource(Source):
                     seen.add(key)
                     if self._title_filter and not self._title_filter(posting.get("title") or ""):
                         continue
-                    listed = parse_posted_on(posting.get("postedOn"), now)
-                    if since and listed and listed < since:
-                        continue  # skip the detail call for postings already too old
+                    if _last_segment(posting["externalPath"]) in self._known:
+                        continue  # stored by an earlier search; no detail call
                     job = self._fetch_detail(site, posting, now)
                     if job:
                         yield job
