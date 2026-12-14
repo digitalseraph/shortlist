@@ -8,7 +8,8 @@
     <p class="lead">Strong matches are highlighted. Open one to read it, then tailor your resume or mark it applied.</p>
   </div>
   <div class="page-actions">
-    <button type="button" class="btn-primary" hx-post="{{ base }}/fetch" hx-disabled-elt="this" hx-target="#toast" hx-swap="innerHTML">Find new jobs</button>
+    {# While setup is unfinished, the next-step card holds the one primary action. #}
+    <button type="button"{% if not (setup and setup.show) %} class="btn-primary"{% endif %} hx-post="{{ base }}/fetch" hx-disabled-elt="this" hx-target="#toast" hx-swap="innerHTML">Find new jobs</button>
     <button type="button" hx-post="{{ base }}/rank?mode=no-llm" hx-disabled-elt="this" hx-target="#toast" hx-swap="innerHTML">Score jobs</button>
   </div>
 </div>

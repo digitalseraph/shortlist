@@ -168,10 +168,8 @@ def _ai_step(config_path: Path, base: str) -> Step:
         required=False,
     )
     if not config_path.exists():
-        detail = (
-            "Shared settings haven't been saved yet. This step is for whoever set up Shortlist."
-        )
-        return replace(step, state="attention", detail=detail)
+        # Still "todo": an operator step shouldn't look like the person's mistake.
+        return step
     try:
         key_var = load_config(config_path).anthropic.key_env_var
     except (OSError, ValidationError, yaml.YAMLError):

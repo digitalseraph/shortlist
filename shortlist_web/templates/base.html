@@ -47,7 +47,7 @@
         </div>
         <nav aria-label="Pages">
           <ul class="nav-list">
-            {% if setup and setup.show %}{{ nav_link("start", base ~ "/start", "Getting started", setup.done ~ " of " ~ setup.required) }}{% endif %}
+            {% if setup and setup.show %}{{ nav_link("start", base ~ "/start", "Getting started") }}{% endif %}
             {{ nav_link("jobs", base ~ "/", "Jobs") }}
             {{ nav_link("applications", base ~ "/applications", "Applications") }}
             {{ nav_link("resume", base ~ "/resume", "Resume") }}

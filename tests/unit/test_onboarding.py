@@ -166,7 +166,13 @@ def test_tailor_is_locked_until_ai_is_connected(
     assert _state(prof, "ai_key") == "done"
 
 
-def test_missing_config_makes_ai_step_need_attention(prof: profiles.Profile) -> None:
+def test_missing_config_leaves_ai_step_to_do(prof: profiles.Profile) -> None:
+    assert _state(prof, "ai_key") == "todo"
+
+
+def test_unreadable_config_makes_ai_step_need_attention(prof: profiles.Profile) -> None:
+    paths.config_path().parent.mkdir(parents=True, exist_ok=True)
+    paths.config_path().write_text("anthropic: [unclosed\n")
     assert _state(prof, "ai_key") == "attention"
 
 
