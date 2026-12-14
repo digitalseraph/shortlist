@@ -15,8 +15,7 @@ import os
 import shutil
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime, timedelta
-from functools import partial
+from datetime import UTC, datetime
 from pathlib import Path
 
 import typer
@@ -24,32 +23,11 @@ from rich.console import Console
 from rich.table import Table
 
 from shortlist import budget, paths, profiles
-from shortlist.config import DEFAULT_CONFIG_YAML, Config, Prefs, load_prefs
+from shortlist.config import DEFAULT_CONFIG_YAML, Config, load_prefs
 from shortlist.envfile import load_env_files
-from shortlist.ranker.hard_filter import title_may_fit
-from shortlist.sources.ats.applitrack import AppliTrackSource
-from shortlist.sources.ats.ashby import AshbySource
-from shortlist.sources.ats.greenhouse import GreenhouseSource
-from shortlist.sources.ats.icims import IcimsSource
-from shortlist.sources.ats.lever import LeverSource
-from shortlist.sources.ats.smartrecruiters import SmartRecruitersSource
-from shortlist.sources.ats.workable import WorkableSource
-from shortlist.sources.ats.workday import WorkdaySource
-from shortlist.sources.base import Source
-from shortlist.sources.curated.adzuna import AdzunaSource
-from shortlist.sources.curated.hn_who_hiring import HNWhoHiringSource
-from shortlist.sources.curated.jooble import JoobleSource
-from shortlist.sources.curated.remoteok import RemoteOKSource
-from shortlist.sources.curated.remotive import RemotiveSource
-from shortlist.sources.curated.usajobs import USAJobsSource
-from shortlist.sources.feeds.rss import RSSSource
-from shortlist.sources.scraped.glassdoor import GlassdoorBanDetectedError, GlassdoorSource
-from shortlist.sources.scraped.indeed import IndeedBanDetectedError, IndeedSource
-from shortlist.sources.scraped.linkedin import LinkedInBanDetectedError, LinkedInSource
-from shortlist.sources.scraped.otta import OttaBanDetectedError, OttaSource
-from shortlist.sources.scraped.wellfound import WellfoundBanDetectedError, WellfoundSource
+from shortlist.fetching import build_sources as _build_sources
+from shortlist.fetching import fetch_sources
 from shortlist.store import db as store_db
-from shortlist.store import pauses
 from shortlist.store import runs as run_store
 from shortlist.store.db import (
     add_contact as store_add_contact,
@@ -64,7 +42,6 @@ from shortlist.store.db import (
     transition_status,
     update_application,
 )
-from shortlist.store.progress import BLOCKED, COOLED, FetchProgress, error_label, paused_label
 from shortlist.store.runs import RunCancelled, recorded_run
 from shortlist.study import run_study
 from shortlist.tracker.state import InvalidStatusTransitionError
@@ -256,68 +233,6 @@ def config_show(
 # --- fetch ----------------------------------------------------------------
 
 
-def _build_sources(prefs: Prefs) -> list[Source]:
-    sources: list[Source] = []
-    if prefs.greenhouse_companies:
-        sources.append(
-            GreenhouseSource(companies={t: t.title() for t in prefs.greenhouse_companies})
-        )
-    if prefs.lever_companies:
-        sources.append(LeverSource(companies={t: t.title() for t in prefs.lever_companies}))
-    if prefs.ashby_companies:
-        sources.append(AshbySource(companies={t: t.title() for t in prefs.ashby_companies}))
-    if prefs.workable_companies:
-        sources.append(WorkableSource(companies={t: t.title() for t in prefs.workable_companies}))
-    if prefs.smartrecruiters_companies:
-        sources.append(
-            SmartRecruitersSource(companies={t: t for t in prefs.smartrecruiters_companies})
-        )
-    if prefs.indeed_queries:
-        sources.append(IndeedSource(queries=prefs.indeed_queries, locations=prefs.search_locations))
-    if prefs.linkedin_queries:
-        sources.append(
-            LinkedInSource(queries=prefs.linkedin_queries, locations=prefs.search_locations)
-        )
-    if prefs.glassdoor_queries:
-        sources.append(
-            GlassdoorSource(queries=prefs.glassdoor_queries, locations=prefs.search_locations)
-        )
-    if prefs.hn_enabled:
-        sources.append(HNWhoHiringSource())
-    if prefs.remoteok_enabled:
-        sources.append(RemoteOKSource())
-    if prefs.remotive_enabled:
-        sources.append(RemotiveSource())
-    if prefs.wellfound_queries:
-        sources.append(WellfoundSource(queries=prefs.wellfound_queries))
-    if prefs.otta_queries:
-        sources.append(OttaSource(queries=prefs.otta_queries))
-    if prefs.rss_urls:
-        sources.append(RSSSource(urls=prefs.rss_urls))
-    if prefs.applitrack_districts:
-        sources.append(AppliTrackSource(districts=prefs.applitrack_districts))
-    if prefs.usajobs_queries:
-        sources.append(
-            USAJobsSource(queries=prefs.usajobs_queries, locations=prefs.search_locations)
-        )
-    if prefs.workday_sites and prefs.workday_queries:
-        sources.append(
-            WorkdaySource(
-                prefs.workday_sites,
-                prefs.workday_queries,
-                title_filter=lambda title: title_may_fit(title, prefs),
-            )
-        )
-    if prefs.icims_portals and prefs.icims_queries:
-        sources.append(IcimsSource(prefs.icims_portals, prefs.icims_queries))
-    if prefs.adzuna_queries:
-        sources.append(AdzunaSource(queries=prefs.adzuna_queries, locations=prefs.search_locations))
-    if prefs.jooble_queries:
-        sources.append(JoobleSource(queries=prefs.jooble_queries, locations=prefs.search_locations))
-    # A switched-off source keeps its settings; it just doesn't run.
-    return [s for s in sources if s.name not in prefs.disabled_sources]
-
-
 @contextmanager
 def _stoppable() -> Iterator[None]:
     """Exit with the run's summary when Stop is pressed in the web app."""
@@ -326,6 +241,10 @@ def _stoppable() -> Iterator[None]:
     except RunCancelled as exc:
         console.print(f"Stopped. {exc}".strip(), markup=False)
         raise typer.Exit(code=1) from None
+
+
+# How each `fetch_sources` line level looks in the terminal.
+_STYLES = {"skipped": "dim", "warning": "yellow", "error": "red"}
 
 
 @app.command("fetch")
@@ -344,75 +263,16 @@ def fetch(
     prefs = load_prefs(prof.prefs_path)
     db = prof.db_path
 
-    total = 0
     with _stoppable(), recorded_run(db, "fetch") as rec:
 
-        def say(message: str, style: str = "") -> None:
+        def say(message: str, level: str) -> None:
             rec(message)
-            console.print(message, style=style, markup=False)
+            console.print(message, style=_STYLES.get(level, ""), markup=False)
 
-        sources = _build_sources(prefs)
-
-        def stopped(done: int) -> str:
-            return f"Searched {done} of {len(sources)} sources. {total} jobs saved."
-
-        tracker = FetchProgress(db, rec.run_id, [s.name for s in sources])
-        try:
-            for i, src in enumerate(sources):
-                # Stop can be pressed in the web app while this runs.
-                rec.check_cancel(stopped(i), force=True)
-                if store_db.is_source_in_cooldown(db, src.name):
-                    say(f"{src.name} in cooldown, skipping", "dim")
-                    tracker.finish(src.name, "skipped", COOLED)
-                    continue
-                paused = pauses.active_pauses(db, src.name)
-                if whole := paused.pop("", None):
-                    say(pauses.describe(whole, skipping=True), "dim")
-                    tracker.finish(src.name, "skipped", paused_label(whole.until))
-                    continue
-                src.skip_targets({target: p.until for target, p in paused.items()})
-                src.set_progress(partial(tracker.step, src.name))
-                tracker.start(src.name)
-                try:
-                    n = 0
-                    src.remember(store_db.source_urls(db, src.name))
-                    for raw in src.fetch(since=store_db.source_last_fetched(db, src.name)):
-                        store_db.upsert_job(db, raw)
-                        tracker.saved(src.name)
-                        n += 1
-                        total += 1
-                        rec.check_cancel(stopped(i))
-                    store_db.mark_source_fetched(db, src.name, datetime.now(UTC))
-                    tracker.finish(src.name, "done")
-                    say(f"{src.name}: +{n} jobs")
-                except RunCancelled:
-                    raise
-                except (
-                    IndeedBanDetectedError,
-                    LinkedInBanDetectedError,
-                    GlassdoorBanDetectedError,
-                    WellfoundBanDetectedError,
-                    OttaBanDetectedError,
-                ):
-                    until = datetime.now(UTC) + timedelta(hours=24)
-                    store_db.mark_source_cooldown(db, src.name, until=until)
-                    say(f"{src.name} banned — cooled down until {until.isoformat()}", "red")
-                    tracker.finish(src.name, "failed", BLOCKED)
-                except Exception as e:  # noqa: BLE001 — surface and continue
-                    say(f"{src.name} error: {e}", "yellow")
-                    tracker.finish(src.name, "failed", error_label(e))
-                finally:
-                    # Also after Stop or an error: what was learned about 429s still holds.
-                    # Saving a pause must never end the search, so a failure is only logged.
-                    try:
-                        for p in pauses.record_outcomes(db, src.name, src.target_outcomes()):
-                            say(pauses.describe(p), "yellow")
-                    except Exception as e:  # noqa: BLE001
-                        say(f"{src.name}: could not save its rate-limit pauses: {e}", "yellow")
-        except (RunCancelled, KeyboardInterrupt):
-            tracker.stop()
-            raise
-        rec.summary = f"fetched {total} jobs"
+        # Stop pressed in the web app raises RunCancelled; Ctrl+C stops the same way.
+        rec.summary = fetch_sources(
+            db, _build_sources(prefs), say, check_cancel=rec.check_cancel, run_id=rec.run_id
+        )
 
     console.print(rec.summary)
     if not no_rank:

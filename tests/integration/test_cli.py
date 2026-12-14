@@ -664,11 +664,11 @@ def test_fetch_with_curated_sources_runs_no_errors(env, monkeypatch):
         def fetch(self, since=None):
             return iter([])
 
-    import shortlist.cli as cli_mod
+    import shortlist.fetching as fetching_mod
 
-    monkeypatch.setattr(cli_mod, "HNWhoHiringSource", lambda: _Stub("hn_who_hiring"))
-    monkeypatch.setattr(cli_mod, "RemoteOKSource", lambda: _Stub("remoteok"))
-    monkeypatch.setattr(cli_mod, "RSSSource", lambda urls: _Stub("rss"))
+    monkeypatch.setattr(fetching_mod, "HNWhoHiringSource", lambda: _Stub("hn_who_hiring"))
+    monkeypatch.setattr(fetching_mod, "RemoteOKSource", lambda: _Stub("remoteok"))
+    monkeypatch.setattr(fetching_mod, "RSSSource", lambda urls: _Stub("rss"))
 
     result = runner.invoke(app, ["fetch"])
     assert result.exit_code == 0, result.output
