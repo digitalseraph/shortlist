@@ -1,31 +1,43 @@
 {% extends "base.html" %}
 {% block title %}Preferences - {{ active.display_name }} - Shortlist{% endblock %}
 
-{% macro err(errors, name) %}{% if errors.get(name) %}<span class="error small">{{ errors[name] }}</span>{% endif %}{% endmacro %}
+{# Every control gets a visible label, and its hint and error are tied to it
+   with aria-describedby so screen readers read them with the field. #}
+{% macro described(errors, name, hint) -%}
+{%- set ids = [] -%}
+{%- if hint %}{% set _ = ids.append("h-" ~ name) %}{% endif -%}
+{%- if errors.get(name) %}{% set _ = ids.append("e-" ~ name) %}{% endif -%}
+{%- if ids %} aria-describedby="{{ ids | join(' ') }}"{% endif %}{% if errors.get(name) %} aria-invalid="true"{% endif -%}
+{%- endmacro %}
+
+{% macro help(errors, name, hint) -%}
+{% if hint %}<p class="hint" id="h-{{ name }}">{{ hint }}</p>{% endif %}
+{% if errors.get(name) %}<p class="error-text" id="e-{{ name }}"><span class="visually-hidden">Error: </span>{{ errors[name] }}</p>{% endif %}
+{%- endmacro %}
+
+{% macro form_error(errors) %}{% if errors.get("_form") %}<p class="error" role="alert">{{ errors["_form"] }}</p>{% endif %}{% endmacro %}
 
 {% macro lines_field(values, errors, name, label, hint="") %}
-<label class="field">
-  <span>{{ label }}</span>
-  <textarea name="{{ name }}" rows="3" spellcheck="false">{{ (values.get(name) or []) | join("\n") }}</textarea>
-  {% if hint %}<span class="dim small">{{ hint }}</span>{% endif %}
-  {{ err(errors, name) }}
-</label>
+<div class="field">
+  <label for="f-{{ name }}">{{ label }}</label>
+  <textarea id="f-{{ name }}" name="{{ name }}" rows="3" spellcheck="false"{{ described(errors, name, hint) }}>{{ (values.get(name) or []) | join("\n") }}</textarea>
+  {{ help(errors, name, hint) }}
+</div>
 {% endmacro %}
 
 {% macro location_field(values, errors, name, label, hint) %}
 <div class="field">
-  <span>{{ label }}</span>
+  <span id="l-{{ name }}">{{ label }}</span>
   <div class="location-list">
     {% for loc in (values.get(name) or []) + [""] %}
     <div class="location-row">
-      <input name="{{ name }}" value="{{ loc }}" list="place-options" autocomplete="off">
-      <button type="button" data-remove-location title="Remove">&times;</button>
+      <input name="{{ name }}" value="{{ loc }}" list="place-options" autocomplete="off" aria-labelledby="l-{{ name }}"{{ described(errors, name, hint) }}>
+      <button type="button" data-remove-location><span aria-hidden="true">&times;</span><span class="visually-hidden">Remove this place</span></button>
     </div>
     {% endfor %}
   </div>
-  <button type="button" data-add-location>Add location</button>
-  <span class="dim small">{{ hint }}</span>
-  {{ err(errors, name) }}
+  <button type="button" data-add-location>Add a place</button>
+  {{ help(errors, name, hint) }}
 </div>
 {% endmacro %}
 
@@ -33,10 +45,12 @@
 <label class="check"><input type="checkbox" name="{{ name }}" {% if values.get(name) %}checked{% endif %}> {{ label }}</label>
 {% endmacro %}
 
-{% macro text_field(values, errors, name, label) %}
-<label class="field"><span>{{ label }}</span>
-  <input name="{{ name }}" value="{{ values.get(name) if values.get(name) is not none else '' }}">
-  {{ err(errors, name) }}</label>
+{% macro text_field(values, errors, name, label, hint="", mode="") %}
+<div class="field">
+  <label for="f-{{ name }}">{{ label }}</label>
+  <input id="f-{{ name }}" name="{{ name }}"{% if mode %} inputmode="{{ mode }}"{% endif %} value="{{ values.get(name) if values.get(name) is not none else '' }}"{{ described(errors, name, hint) }}>
+  {{ help(errors, name, hint) }}
+</div>
 {% endmacro %}
 
 {% block content %}
@@ -46,8 +60,8 @@
 
 <section class="settings-section">
   <h2>Search preferences</h2>
-  <p class="dim small">Just for {{ active.display_name }}. One item per line in the text boxes.</p>
-  {{ err(prefs_errors, "_form") }}
+  <p class="hint">Just for {{ active.display_name }}. One item per line in the text boxes.</p>
+  {{ form_error(prefs_errors) }}
   <form method="post" action="/p/{{ active.slug }}/settings/prefs/form{% if from_start %}?from=start{% endif %}" class="settings-form">
     {% if from_start %}<input type="hidden" name="next" value="start">{% endif %}
     <fieldset id="what">
@@ -56,18 +70,16 @@
       {{ lines_field(prefs_values, prefs_errors, "description_keywords", "Also keep jobs whose description mentions", "For employers that use generic titles. Works when the seniority list is empty. One per line.") }}
       {{ lines_field(prefs_values, prefs_errors, "seniority", "Seniority words", "Leave empty to skip the seniority check.") }}
       {{ lines_field(prefs_values, prefs_errors, "exclude_keywords", "Exclude jobs mentioning") }}
-      <label class="field"><span>Minimum salary (USD, 0 for none)</span>
-        <input name="comp_floor_usd" inputmode="numeric" value="{{ prefs_values.get('comp_floor_usd', 0) }}">
-        {{ err(prefs_errors, "comp_floor_usd") }}</label>
+      {{ text_field(prefs_values, prefs_errors, "comp_floor_usd", "Lowest yearly pay you'd accept (USD)", "Leave 0 to see every job. Jobs that list a lower top salary are hidden.", "numeric") }}
     </fieldset>
-    <fieldset>
+    <fieldset id="where">
       <legend>Where</legend>
       {{ location_field(prefs_values, prefs_errors, "search_locations", "Search in", "Where the job sites are searched. Pick a suggestion, or Remote.") }}
       {{ checkbox(prefs_values, "remote_ok", "Remote jobs are OK") }}
       {{ location_field(prefs_values, prefs_errors, "locations", "Keep jobs located in", "Matched as part of a job's location, so GA or a town name both work.") }}
       {{ lines_field(prefs_values, prefs_errors, "exclude_locations", "Never keep jobs located in", "Beats everything above, including a local employer. One per line.") }}
     </fieldset>
-    <p class="small">Companies, searches, feeds and which sources run are on the
+    <p class="hint">Companies, searches, feeds and which sources run are on the
       <a href="/p/{{ active.slug }}/sources">Sources</a> page.</p>
     <div><button type="submit" class="btn-primary">Save preferences</button></div>
   </form>
@@ -76,13 +88,13 @@
 {% if suggested_titles %}
 <section class="settings-section">
   <h2>Suggested titles</h2>
-  <p class="dim small">From jobs you acted on, and jobs kept only because their description matched. Add one to match it by title.</p>
+  <p class="hint">From jobs you acted on, and jobs kept only because their description matched. Add one to match it by title.</p>
   <ul class="suggested-titles">
     {% for t in suggested_titles %}
     <li>
       <form method="post" action="/p/{{ active.slug }}/settings/titles/add">
         <input type="hidden" name="title" value="{{ t }}">
-        {{ t }} <button type="submit">Add</button>
+        {{ t }} <button type="submit" class="btn-small">Add<span class="visually-hidden"> {{ t }}</span></button>
       </form>
     </li>
     {% endfor %}
@@ -92,15 +104,15 @@
 
 <details class="settings-section" id="shared"{% if config_errors %} open{% endif %}>
   <summary>Shared settings (for whoever set up Shortlist)</summary>
-  <p class="dim small">These apply to everyone. The API key itself is never stored here, only the name of the environment variable that holds it.</p>
-  {{ err(config_errors, "_form") }}
+  <p class="hint">These apply to everyone. The API key itself is never stored here, only the name of the environment variable that holds it.</p>
+  {{ form_error(config_errors) }}
   <form method="post" action="/p/{{ active.slug }}/settings/config/form{% if from_start %}?from=start{% endif %}" class="settings-form">
     {% if from_start %}<input type="hidden" name="next" value="start">{% endif %}
     <fieldset>
       <legend>Anthropic and budget</legend>
-      {{ text_field(config_values, config_errors, "key_env_var", "API key environment variable") }}
-      {{ text_field(config_values, config_errors, "daily_usd", "Daily budget (USD)") }}
-      {{ text_field(config_values, config_errors, "monthly_usd", "Monthly budget (USD)") }}
+      {{ text_field(config_values, config_errors, "key_env_var", "API key environment variable", "The name of the variable, like ANTHROPIC_API_KEY. Never the key itself.") }}
+      {{ text_field(config_values, config_errors, "daily_usd", "Daily budget (USD)", "Paid AI features pause once today's spend reaches this. 0 means no limit.", "decimal") }}
+      {{ text_field(config_values, config_errors, "monthly_usd", "Monthly budget (USD)", "The same, for the calendar month. 0 means no limit.", "decimal") }}
     </fieldset>
     <fieldset>
       <legend>Models</legend>
@@ -121,19 +133,19 @@
 <details class="settings-section" {% if (config_error or prefs_error) and not from_start %}open{% endif %}>
   <summary>Advanced: edit YAML</summary>
 
-  <h2>Config <span class="dim">{{ config_path }}</span></h2>
-  <p class="dim small">Shared across every profile.</p>
-  {% if config_error %}<p class="error">{{ config_error }}</p>{% endif %}
+  <h2 id="yaml-config">Shared config</h2>
+  <p class="hint">Shared across every person. File: {{ config_path }}</p>
+  {% if config_error %}<p class="error" role="alert">{{ config_error }}</p>{% endif %}
   <form method="post" action="/p/{{ active.slug }}/settings/config">
-    <textarea name="text" rows="24" cols="100" spellcheck="false">{{ config_text }}</textarea>
+    <textarea name="text" rows="24" spellcheck="false" class="code" aria-labelledby="yaml-config">{{ config_text }}</textarea>
     <div><button type="submit">Save config</button></div>
   </form>
 
-  <h2>Prefs <span class="dim">{{ prefs_path }}</span></h2>
-  <p class="dim small">Just for {{ active.display_name }}.</p>
-  {% if prefs_error %}<p class="error">{{ prefs_error }}</p>{% endif %}
+  <h2 id="yaml-prefs">Preferences for {{ active.display_name }}</h2>
+  <p class="hint">File: {{ prefs_path }}</p>
+  {% if prefs_error %}<p class="error" role="alert">{{ prefs_error }}</p>{% endif %}
   <form method="post" action="/p/{{ active.slug }}/settings/prefs">
-    <textarea name="text" rows="24" cols="100" spellcheck="false">{{ prefs_text }}</textarea>
+    <textarea name="text" rows="24" spellcheck="false" class="code" aria-labelledby="yaml-prefs">{{ prefs_text }}</textarea>
     <div><button type="submit">Save prefs</button></div>
   </form>
 </details>

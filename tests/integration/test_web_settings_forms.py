@@ -160,3 +160,25 @@ def test_prefs_form_saves_description_keywords(client: TestClient) -> None:
     assert "Also keep jobs whose description mentions" in page
     assert "Works when the seniority list is empty." in page
     assert "Epic Radiant\nPACS" in page
+
+
+def test_hints_and_errors_are_tied_to_their_fields(client: TestClient) -> None:
+    page = client.get("/p/kat/settings").text
+    assert '<label for="f-titles">Job titles</label>' in page
+    assert 'id="f-titles" name="titles" rows="3" spellcheck="false" aria-describedby="h-titles"' in (
+        page
+    )
+    assert '<p class="hint" id="h-comp_floor_usd">Leave 0 to see every job.' in page
+    # Location rows have no id of their own, so they borrow the group's label.
+    assert 'list="place-options" autocomplete="off" aria-labelledby="l-locations"' in page
+
+    r = client.post(
+        "/p/kat/settings/prefs/form", data=PREFS_FORM | {"search_locations": ["Brunswik, GA"]}
+    )
+    assert 'aria-describedby="h-search_locations e-search_locations" aria-invalid="true"' in r.text
+    assert '<p class="error-text" id="e-search_locations">' in r.text
+
+
+def test_saved_note_says_what_changes_when(client: TestClient) -> None:
+    page = client.get("/p/kat/settings?saved=1").text
+    assert "Hidden and shown jobs update right away" in page

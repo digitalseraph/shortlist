@@ -35,6 +35,10 @@ from shortlist_web.routes._shared import (
 
 router = APIRouter()
 
+SAVED_NOTE = (
+    "Saved. Hidden and shown jobs update right away; scores update the next time you score jobs."
+)
+
 
 def _read(path: Path, default: str = "") -> str:
     return path.read_text() if path.exists() else default
@@ -149,7 +153,7 @@ def _saved(profile: Profile, next_page: object = None) -> RedirectResponse:
 def settings_view(
     request: Request, profile: Profile = Depends(profile_dep), saved: bool = False
 ) -> HTMLResponse:
-    return _render_settings(request, profile, note="Saved." if saved else "")
+    return _render_settings(request, profile, note=SAVED_NOTE if saved else "")
 
 
 @router.post("/settings/prefs/form", response_class=HTMLResponse, response_model=None)
