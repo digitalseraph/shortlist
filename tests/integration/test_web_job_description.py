@@ -54,8 +54,6 @@ def test_script_and_event_handlers_do_not_render(
 def test_lists_and_plain_text_line_breaks_stay_readable(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    page = _detail(
-        tmp_path, monkeypatch, "Duties:\nRun PACS QA & reports\n<ul><li>HL7</li></ul>"
-    )
+    page = _detail(tmp_path, monkeypatch, "Duties:\nRun PACS QA & reports\n<ul><li>HL7</li></ul>")
     assert "Duties:\nRun PACS QA &amp; reports" in page
     assert "<ul><li>HL7</li></ul>" in page
