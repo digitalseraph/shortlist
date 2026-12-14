@@ -182,11 +182,14 @@ def test_run_buttons_disable_themselves_while_in_flight(client: TestClient) -> N
 
 def test_duplicate_person_re_renders_the_form_with_the_error(client: TestClient) -> None:
     profiles.create("david", "David")
-    r = client.post("/profiles", data={"slug": "david", "display_name": "Dave"})
+    r = client.post(
+        "/profiles", data={"slug": "david", "display_name": "Dave", "titles": "Teacher"}
+    )
     assert r.status_code == 400
     assert 'name="display_name"' in r.text
     assert 'value="Dave"' in r.text
-    assert 'class="error"' in r.text
+    assert 'class="error-text"' in r.text
+    assert "already exists" in r.text
 
 
 def test_blank_person_name_re_renders_the_form(client: TestClient) -> None:

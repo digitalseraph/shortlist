@@ -35,10 +35,12 @@ def test_first_run_screen_renders_with_no_profiles(client: TestClient) -> None:
 
 def test_create_profile_redirects_into_it(client: TestClient) -> None:
     r = client.post(
-        "/profiles", data={"slug": "david", "display_name": "David"}, follow_redirects=False
+        "/profiles",
+        data={"slug": "david", "display_name": "David", "titles": "MRI Technologist"},
+        follow_redirects=False,
     )
     assert r.status_code == 303
-    assert r.headers["location"] == "/p/david/"
+    assert r.headers["location"] == "/p/david/start"
     assert profiles.load("david").display_name == "David"
 
 
@@ -111,7 +113,9 @@ def test_create_rejects_blank_display_name_without_writing(client: TestClient) -
 
 def test_create_trims_display_name_and_trimmed_form_deletes_it(client: TestClient) -> None:
     r = client.post(
-        "/profiles", data={"slug": "david", "display_name": "  David  "}, follow_redirects=False
+        "/profiles",
+        data={"slug": "david", "display_name": "  David  ", "titles": "Teacher"},
+        follow_redirects=False,
     )
     assert r.status_code == 303
     assert profiles.load("david").display_name == "David"

@@ -1,14 +1,82 @@
 {% extends "base.html" %}
 {% block title %}Add a person - Shortlist{% endblock %}
+{% macro described(name, hint=false) -%}
+{%- set ids = [] -%}
+{%- if hint %}{% set _ = ids.append("h-" ~ name) %}{% endif -%}
+{%- if errors.get(name) %}{% set _ = ids.append("e-" ~ name) %}{% endif -%}
+{%- if ids %} aria-describedby="{{ ids | join(' ') }}"{% endif %}{% if errors.get(name) %} aria-invalid="true"{% endif -%}
+{%- endmacro %}
+{% macro error(name) -%}
+{%- if errors.get(name) %}<p class="error-text" id="e-{{ name }}"><span class="visually-hidden">Error: </span>{{ errors[name] }}</p>{% endif -%}
+{%- endmacro %}
 {% block content %}
 <h1>Add a person</h1>
-<p class="dim">Each person gets their own resume, jobs and board. Your API key and
-budget are shared.</p>
-{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<p class="muted">Each person gets their own resume, jobs and board. These answers decide which jobs they see first. They can change them later under Preferences.</p>
+
+{% if errors %}
+<div class="error-summary" role="alert">
+  <p>Fix these to continue:</p>
+  <ul>{% for name, message in errors.items() %}<li><a href="#f-{{ name if name != '_form' else 'display_name' }}">{{ message }}</a></li>{% endfor %}</ul>
+</div>
+{% endif %}
+
 <form method="post" action="/profiles">
-  <label>Display name <input name="display_name" required placeholder="David" value="{{ display_name or '' }}"></label>
-  <label>Short name <input name="slug" required placeholder="david" value="{{ slug or '' }}"
-         pattern="[a-z0-9-]{1,32}" title="a-z, 0-9 and - only"></label>
-  <button type="submit">Create</button>
+  <div class="field">
+    <label for="f-display_name">Name</label>
+    <input id="f-display_name" name="display_name" required autocomplete="off" value="{{ display_name }}"{{ described("display_name") }}>
+    {{ error("display_name") }}
+  </div>
+
+  <details class="field"{% if errors.get("slug") %} open{% endif %}>
+    <summary>Change the web address</summary>
+    <label for="f-slug">Web address name</label>
+    <input id="f-slug" name="slug" value="{{ slug }}" pattern="[a-z0-9\-]{1,32}" autocomplete="off"{{ described("slug", true) }}>
+    <p class="hint" id="h-slug">Used in links, like /p/maria. Lowercase letters, numbers and dashes. Filled in from the name.</p>
+    {{ error("slug") }}
+  </details>
+
+  <div class="field">
+    <label for="f-titles">What jobs are you looking for?</label>
+    <textarea id="f-titles" name="titles" rows="4" required{{ described("titles", true) }}>{{ titles }}</textarea>
+    <p class="hint" id="h-titles">One per line. For example: MRI Technologist</p>
+    {{ error("titles") }}
+  </div>
+
+  <div class="field">
+    <label for="f-place">Where?</label>
+    <input id="f-place" name="place" value="{{ place }}" list="place-options" autocomplete="off"{{ described("place", true) }}>
+    <p class="hint" id="h-place">A town or city, like Marietta, GA. Pick a suggestion as you type.</p>
+    {{ error("place") }}
+  </div>
+  <label class="check"><input type="checkbox" name="remote_ok"{% if remote_ok %} checked{% endif %}> Remote jobs are OK</label>
+
+  <div class="field">
+    <label for="f-comp_floor_usd">Lowest yearly pay you'd accept (optional)</label>
+    <input id="f-comp_floor_usd" name="comp_floor_usd" inputmode="numeric" value="{{ comp_floor_usd }}"{{ described("comp_floor_usd", true) }}>
+    <p class="hint" id="h-comp_floor_usd">In US dollars. Leave it empty to see every job, whatever it pays.</p>
+    {{ error("comp_floor_usd") }}
+  </div>
+
+  <div class="form-actions">
+    <button type="submit" class="btn-primary">Add person</button>
+    {% if has_people %}<a class="btn-quiet" href="/profiles">Cancel</a>{% endif %}
+  </div>
 </form>
+
+<datalist id="place-options"></datalist>
+<script src="/static/settings.js" defer></script>
+<script>
+  // Fill the web address name from the name until someone edits it by hand.
+  (() => {
+    const name = document.getElementById("f-display_name");
+    const slug = document.getElementById("f-slug");
+    let edited = slug.value !== "";
+    slug.addEventListener("input", () => { edited = true; });
+    name.addEventListener("input", () => {
+      if (edited) return;
+      slug.value = name.value.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "")
+        .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32);
+    });
+  })();
+</script>
 {% endblock %}
