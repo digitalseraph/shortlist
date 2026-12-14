@@ -16,6 +16,7 @@ import shutil
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 
 import typer
@@ -63,6 +64,7 @@ from shortlist.store.db import (
     transition_status,
     update_application,
 )
+from shortlist.store.progress import BLOCKED, COOLED, FetchProgress, error_label, paused_label
 from shortlist.store.runs import RunCancelled, recorded_run
 from shortlist.study import run_study
 from shortlist.tracker.state import InvalidStatusTransitionError
@@ -354,49 +356,62 @@ def fetch(
         def stopped(done: int) -> str:
             return f"Searched {done} of {len(sources)} sources. {total} jobs saved."
 
-        for i, src in enumerate(sources):
-            # Stop can be pressed in the web app while this runs.
-            rec.check_cancel(stopped(i), force=True)
-            if store_db.is_source_in_cooldown(db, src.name):
-                say(f"{src.name} in cooldown, skipping", "dim")
-                continue
-            paused = pauses.active_pauses(db, src.name)
-            if whole := paused.pop("", None):
-                say(pauses.describe(whole, skipping=True), "dim")
-                continue
-            src.skip_targets({target: p.until for target, p in paused.items()})
-            try:
-                n = 0
-                src.remember(store_db.source_urls(db, src.name))
-                for raw in src.fetch(since=store_db.source_last_fetched(db, src.name)):
-                    store_db.upsert_job(db, raw)
-                    n += 1
-                    total += 1
-                    rec.check_cancel(stopped(i))
-                store_db.mark_source_fetched(db, src.name, datetime.now(UTC))
-                say(f"{src.name}: +{n} jobs")
-            except RunCancelled:
-                raise
-            except (
-                IndeedBanDetectedError,
-                LinkedInBanDetectedError,
-                GlassdoorBanDetectedError,
-                WellfoundBanDetectedError,
-                OttaBanDetectedError,
-            ):
-                until = datetime.now(UTC) + timedelta(hours=24)
-                store_db.mark_source_cooldown(db, src.name, until=until)
-                say(f"{src.name} banned — cooled down until {until.isoformat()}", "red")
-            except Exception as e:  # noqa: BLE001 — surface and continue
-                say(f"{src.name} error: {e}", "yellow")
-            finally:
-                # Also after Stop or an error: what was learned about 429s still holds.
-                # Saving a pause must never end the search, so a failure is only logged.
+        tracker = FetchProgress(db, rec.run_id, [s.name for s in sources])
+        try:
+            for i, src in enumerate(sources):
+                # Stop can be pressed in the web app while this runs.
+                rec.check_cancel(stopped(i), force=True)
+                if store_db.is_source_in_cooldown(db, src.name):
+                    say(f"{src.name} in cooldown, skipping", "dim")
+                    tracker.finish(src.name, "skipped", COOLED)
+                    continue
+                paused = pauses.active_pauses(db, src.name)
+                if whole := paused.pop("", None):
+                    say(pauses.describe(whole, skipping=True), "dim")
+                    tracker.finish(src.name, "skipped", paused_label(whole.until))
+                    continue
+                src.skip_targets({target: p.until for target, p in paused.items()})
+                src.set_progress(partial(tracker.step, src.name))
+                tracker.start(src.name)
                 try:
-                    for p in pauses.record_outcomes(db, src.name, src.target_outcomes()):
-                        say(pauses.describe(p), "yellow")
-                except Exception as e:  # noqa: BLE001
-                    say(f"{src.name}: could not save its rate-limit pauses: {e}", "yellow")
+                    n = 0
+                    src.remember(store_db.source_urls(db, src.name))
+                    for raw in src.fetch(since=store_db.source_last_fetched(db, src.name)):
+                        store_db.upsert_job(db, raw)
+                        tracker.saved(src.name)
+                        n += 1
+                        total += 1
+                        rec.check_cancel(stopped(i))
+                    store_db.mark_source_fetched(db, src.name, datetime.now(UTC))
+                    tracker.finish(src.name, "done")
+                    say(f"{src.name}: +{n} jobs")
+                except RunCancelled:
+                    raise
+                except (
+                    IndeedBanDetectedError,
+                    LinkedInBanDetectedError,
+                    GlassdoorBanDetectedError,
+                    WellfoundBanDetectedError,
+                    OttaBanDetectedError,
+                ):
+                    until = datetime.now(UTC) + timedelta(hours=24)
+                    store_db.mark_source_cooldown(db, src.name, until=until)
+                    say(f"{src.name} banned — cooled down until {until.isoformat()}", "red")
+                    tracker.finish(src.name, "failed", BLOCKED)
+                except Exception as e:  # noqa: BLE001 — surface and continue
+                    say(f"{src.name} error: {e}", "yellow")
+                    tracker.finish(src.name, "failed", error_label(e))
+                finally:
+                    # Also after Stop or an error: what was learned about 429s still holds.
+                    # Saving a pause must never end the search, so a failure is only logged.
+                    try:
+                        for p in pauses.record_outcomes(db, src.name, src.target_outcomes()):
+                            say(pauses.describe(p), "yellow")
+                    except Exception as e:  # noqa: BLE001
+                        say(f"{src.name}: could not save its rate-limit pauses: {e}", "yellow")
+        except (RunCancelled, KeyboardInterrupt):
+            tracker.stop()
+            raise
         rec.summary = f"fetched {total} jobs"
 
     console.print(rec.summary)

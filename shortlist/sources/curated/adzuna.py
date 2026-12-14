@@ -149,7 +149,9 @@ class AdzunaSource(Source):
         out: list[RawJob] = []
         # search_params() runs queries x locations in this same order.
         remote_flags = [loc == places.REMOTE for _ in self._queries for loc in self._locations]
-        for params, remote in zip(self.search_params(), remote_flags, strict=True):
+        searches = list(zip(self.search_params(), remote_flags, strict=True))
+        labels = self._searches(self._queries, self._locations)
+        for params, remote in self._each(searches, labels):
             for page in range(1, self._max_pages + 1):
                 try:
                     resp = self._client.get(_API.format(page=page), params={**keys, **params})

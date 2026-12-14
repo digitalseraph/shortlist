@@ -142,7 +142,8 @@ class USAJobsSource(Source):
 
     def _fetch_all(self, headers: dict[str, str]) -> list[RawJob]:
         out: list[RawJob] = []
-        for params in self.search_params():
+        labels = self._searches(self._queries, self._locations)
+        for params in self._each(self.search_params(), labels):
             try:
                 resp = self._client.get(_API, params=params, headers=headers)
                 resp.raise_for_status()

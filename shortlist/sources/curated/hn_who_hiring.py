@@ -106,10 +106,14 @@ class HNWhoHiringSource(Source):
             self._client.close()
 
     def fetch(self, since: datetime | None) -> Iterator[RawJob]:  # noqa: ARG002
-        thread_id = self._thread_id or find_latest_thread_id(self._client)
-        if thread_id is None:
-            logger.warning("hn_who_hiring: no thread found")
-            return iter([])
-        resp = self._client.get(f"{_ITEM_URL}/{thread_id}")
-        resp.raise_for_status()
+        self._step(0, 1)
+        try:
+            thread_id = self._thread_id or find_latest_thread_id(self._client)
+            if thread_id is None:
+                logger.warning("hn_who_hiring: no thread found")
+                return iter([])
+            resp = self._client.get(f"{_ITEM_URL}/{thread_id}")
+            resp.raise_for_status()
+        finally:
+            self._step(1, 1)
         return iter(parse_thread(resp.json()))

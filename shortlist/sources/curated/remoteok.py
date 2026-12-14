@@ -56,10 +56,13 @@ class RemoteOKSource(Source):
             self._client.close()
 
     def fetch(self, since: datetime | None) -> Iterator[RawJob]:  # noqa: ARG002
+        self._step(0, 1)
         try:
             resp = self._client.get(_API)
             resp.raise_for_status()
         except httpx.HTTPError as e:
             logger.warning("remoteok: fetch failed: %s", e)
             return iter([])
+        finally:
+            self._step(1, 1)
         return iter(parse_payload(resp.json()))

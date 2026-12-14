@@ -131,7 +131,8 @@ class LinkedInSource(Source):
         out: list[RawJob] = []
         async with headless_context() as ctx:
             page = await ctx.new_page()
-            for pages in self.search_urls():
+            labels = self._searches(self._queries, self._locations)
+            for pages in self._each(self.search_urls(), labels):
                 for url in pages:
                     logger.info("linkedin: fetching %s", url)
                     try:

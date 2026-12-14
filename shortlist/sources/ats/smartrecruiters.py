@@ -136,7 +136,8 @@ class SmartRecruitersSource(Source):
         self._client = client or SmartRecruitersClient()
 
     def fetch(self, since: datetime | None) -> Iterator[RawJob]:  # noqa: ARG002
-        for ident, display in self._companies.items():
+        companies = list(self._companies.items())
+        for ident, display in self._each(companies, [d for _, d in companies]):
             for raw in self._client.fetch_company(ident):
                 normalized = _normalize(raw, company=display)
                 yield normalized.model_copy(

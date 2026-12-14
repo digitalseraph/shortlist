@@ -79,10 +79,13 @@ class RemotiveSource(Source):
 
     def fetch(self, since: datetime | None) -> Iterator[RawJob]:  # noqa: ARG002
         params = {"category": self._category} if self._category else None
+        self._step(0, 1)
         try:
             resp = self._client.get(_API, params=params)
             resp.raise_for_status()
         except httpx.HTTPError as e:
             logger.warning("remotive: fetch failed: %s", e)
             return iter([])
+        finally:
+            self._step(1, 1)
         return iter(parse_payload(resp.json()))

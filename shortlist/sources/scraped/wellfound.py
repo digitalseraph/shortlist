@@ -93,7 +93,7 @@ class WellfoundSource(Source):
         out: list[RawJob] = []
         async with headless_context() as ctx:
             page = await ctx.new_page()
-            for q in self._queries:
+            for q in self._each(self._queries, self._searches(self._queries, [None])):
                 url = f"{_BASE}?{urlencode({'q': q})}"
                 logger.info("wellfound: fetching %s", url)
                 try:

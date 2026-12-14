@@ -352,7 +352,11 @@ class WorkdaySource(Source):
         now = datetime.now(UTC)
         seen: set[tuple[str, str]] = set()
         progress = {"progress": True}  # kept in the run log; see shortlist.store.runs
+        # One step per search: every query on every site. A site that is paused
+        # or stops early still counts all of its searches, so the bar completes.
+        steps = len(self._sites) * len(self._queries)
         for n, site in enumerate(self._sites, start=1):
+            first = (n - 1) * len(self._queries)
             if until := self._paused.get(site.key):
                 logger.info(
                     "workday: %s paused until %s (rate limited); skipping",
@@ -360,12 +364,13 @@ class WorkdaySource(Source):
                     clock(until),
                     extra=progress,
                 )
+                self._step(first + len(self._queries), steps, f"{site.company}, paused")
                 continue
             total = len(self._sites)
             logger.info("workday: searching %s (%d of %d)", site.company, n, total, extra=progress)
             found = 0
             try:
-                for job in self._fetch_site(site, now, seen):
+                for job in self._fetch_site(site, now, seen, first, steps):
                     found += 1
                     yield job
             except RateLimited as e:
@@ -377,16 +382,21 @@ class WorkdaySource(Source):
             else:
                 self._outcomes[site.key] = None
             logger.info("workday: %s: %d jobs", site.company, found, extra=progress)
+            self._step(first + len(self._queries), steps, site.company)
 
     def _fetch_site(
         self,
         site: WorkdaySite,
         now: datetime,
         seen: set[tuple[str, str]],
+        first: int = 0,
+        steps: int | None = None,
     ) -> Iterator[RawJob]:
+        """Every query on one site; `first` of `steps` searches were done before it."""
         progress = {"progress": True}
         name = site.company
         for n, query in enumerate(self._queries, start=1):
+            self._step(first + n - 1, steps, f"{name}, search {n} of {len(self._queries)}")
             logger.info(
                 'workday: %s: search %d of %d, "%s"',
                 name,

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -42,6 +43,7 @@ from shortlist.sources.scraped.otta import OttaBanDetectedError, OttaSource
 from shortlist.sources.scraped.wellfound import WellfoundBanDetectedError, WellfoundSource
 from shortlist.store import db as store_db
 from shortlist.store import pauses, runs
+from shortlist.store.progress import BLOCKED, COOLED, FetchProgress, error_label, paused_label
 from shortlist.store.runs import (
     CancelCheck,
     Recorder,
@@ -137,15 +139,32 @@ def _fetch_all(
     *,
     progress: ProgressFn | None = None,
     check_cancel: CancelCheck = never_cancelled,
+    run_id: int | None = None,
 ) -> str:
     """Pull jobs from every configured source. Returns a summary line.
 
     Checks for Stop before each source and after each saved job. A source's
     own rate-limit wait (up to a minute) finishes before the stop applies.
+    With a `run_id`, each source's progress is kept for the Jobs page.
     """
     on = progress or _noop
     sources = _build_sources(prefs)
     on(f"fetch: {len(sources)} sources configured")
+    tracker = FetchProgress(db_path, run_id, [s.name for s in sources])
+    try:
+        return _fetch_sources(db_path, sources, tracker, on, check_cancel)
+    except RunCancelled:
+        tracker.stop()
+        raise
+
+
+def _fetch_sources(
+    db_path: Path,
+    sources: list[Source],
+    tracker: FetchProgress,
+    on: ProgressFn,
+    check_cancel: CancelCheck,
+) -> str:
     total = 0
     errors: list[str] = []
     cooled: list[str] = []
@@ -158,23 +177,29 @@ def _fetch_all(
         if store_db.is_source_in_cooldown(db_path, src.name):
             cooled.append(src.name)
             on(f"fetch[{src.name}]: cooled, skipping")
+            tracker.finish(src.name, "skipped", COOLED)
             continue
         paused = pauses.active_pauses(db_path, src.name)
         if whole := paused.pop("", None):
             cooled.append(src.name)
             on(pauses.describe(whole, skipping=True))
+            tracker.finish(src.name, "skipped", paused_label(whole.until))
             continue
         src.skip_targets({target: p.until for target, p in paused.items()})
+        src.set_progress(partial(tracker.step, src.name))
+        tracker.start(src.name)
         on(f"fetch[{src.name}]: starting…")
         try:
             n = 0
             src.remember(store_db.source_urls(db_path, src.name))
             for raw in src.fetch(since=store_db.source_last_fetched(db_path, src.name)):
                 store_db.upsert_job(db_path, raw)
+                tracker.saved(src.name)
                 total += 1
                 n += 1
                 check_cancel(stopped(i))
             store_db.mark_source_fetched(db_path, src.name, datetime.now(UTC))
+            tracker.finish(src.name, "done")
             on(f"fetch[{src.name}]: +{n} jobs")
         except RunCancelled:
             raise
@@ -192,9 +217,11 @@ def _fetch_all(
             )
             errors.append(f"{src.name}: banned, cooled 24h")
             on(f"fetch[{src.name}]: banned, cooled 24h")
+            tracker.finish(src.name, "failed", BLOCKED)
         except Exception as e:  # noqa: BLE001
             errors.append(f"{src.name}: {e}")
             on(f"fetch[{src.name}]: error — {e}")
+            tracker.finish(src.name, "failed", error_label(e))
         finally:
             # Also after Stop or an error: what was learned about 429s still holds.
             # Saving a pause must never end the search, so a failure is only logged.
@@ -308,7 +335,11 @@ def fetch_all(db_path: Path, prefs: Prefs, *, progress: ProgressFn | None = None
     """Pull jobs from every configured source. Returns a summary line."""
     with recorded_run(db_path, "fetch") as rec:
         rec.summary = _fetch_all(
-            db_path, prefs, progress=_tee(rec, progress), check_cancel=rec.check_cancel
+            db_path,
+            prefs,
+            progress=_tee(rec, progress),
+            check_cancel=rec.check_cancel,
+            run_id=rec.run_id,
         )
     return rec.summary
 
