@@ -1,0 +1,9 @@
+{% set how = {
+  "resume": "Upload your resume or paste it into the box, then press Save.",
+  "prefs": "Fill in the What and Where boxes, then press Save preferences.",
+  "sources": "Switch on the sites to search and say what to look for, then press Save sources.",
+} %}
+<div class="step-banner">
+  <p><strong>Step {{ step.number }} of {{ setup.required }}: {{ step.title }}.</strong> {{ how.get(step.key, "") }}</p>
+  <a href="/p/{{ active.slug }}/start">Back to getting started</a>
+</div>

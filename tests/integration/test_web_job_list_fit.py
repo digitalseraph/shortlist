@@ -53,7 +53,7 @@ def test_jobs_that_dont_fit_are_hidden_by_default(client: TestClient) -> None:
     page = client.get("/p/sam/").text
     assert "PACS Administrator" in page
     assert "Registered Nurse - PACU" not in page
-    assert "show 1 that don&#39;t fit" in page or "show 1 that don't fit" in page
+    assert "1 hidden because they don't match your preferences" in page
 
 
 def test_show_unfit_brings_them_back(client: TestClient) -> None:

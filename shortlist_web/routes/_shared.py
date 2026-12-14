@@ -8,18 +8,32 @@ from pathlib import Path
 import nh3
 import yaml
 from fastapi import HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from jinja2 import Environment, FileSystemLoader
 from markupsafe import Markup
 
-from shortlist import profiles, state
+from shortlist import onboarding, paths, profiles, state
 from shortlist.profiles import Profile
 from shortlist.store.db import transition_status, update_application
+from shortlist_web import activity
 
 
 def get_env(request: Request) -> Environment:
     templates_dir: Path = request.app.state.templates_dir
-    return Environment(loader=FileSystemLoader(str(templates_dir)), autoescape=True)
+    env = Environment(loader=FileSystemLoader(str(templates_dir)), autoescape=True)
+    env.globals["highlighted"] = highlighted
+    return env
+
+
+# Scores at or above this, on jobs that fit, get the highlighter. Cosine
+# scores for a good resume match tend to sit in the 60s and 70s, so the top
+# band starts here rather than at 80.
+STRONG_MATCH = 75
+
+
+def highlighted(score: int | None, fits: bool) -> bool:
+    """Whether a job's score gets the highlighter: it fits and is a strong match."""
+    return fits and score is not None and score >= STRONG_MATCH
 
 
 # Formatting a job board's HTML may use. Anything else (script, img, style,
@@ -46,10 +60,12 @@ def toast(
     *,
     code: int = 200,
     link: tuple[str, str] | None = None,
+    trigger: str = "",
 ) -> HTMLResponse:
     """Render the `#toast` partial, with an optional (href, text) link to the fix.
 
-    Autoescaping keeps user-supplied text inert.
+    Autoescaping keeps user-supplied text inert. `trigger` names an HTMX event
+    to fire on the page ("run-started" wakes the activity panel).
     """
     link_href, link_text = link or ("", "")
     html = (
@@ -57,7 +73,8 @@ def toast(
         .get_template("_toast.html")
         .render(message=message, severity=severity, link_href=link_href, link_text=link_text)
     )
-    return HTMLResponse(html, status_code=code)
+    headers = {"HX-Trigger": trigger} if trigger else None
+    return HTMLResponse(html, status_code=code, headers=headers)
 
 
 def profile_dep(slug: str) -> Profile:
@@ -110,13 +127,44 @@ def page_context(request: Request, profile: Profile, **extra: object) -> dict[st
     up by hand between requests should show up fixed on the very next page
     view, not after a server restart.
     """
+    suffix = switch_suffix(request, profile)
+    section = section_for(suffix)
+    setup = onboarding.progress(profile, paths.config_path())
+    from_start = request.query_params.get("from") == "start"
+    step_key = _STEP_FOR_SECTION.get(section)
     return {
         "request": request,
         "active": profile,
         "all_profiles": profiles.list_profiles(),
-        "switch_suffix": switch_suffix(request, profile),
+        "switch_suffix": suffix,
+        "section": section,
+        "activity": activity.build(request.app, profile),
+        "setup": setup,
+        "from_start": from_start,
+        "step": setup.step(step_key) if from_start and step_key else None,
         **extra,
     }
+
+
+# Which sidebar link a path belongs to; a job's detail page is part of Jobs.
+_SECTIONS = {"": "jobs", "job": "jobs"}
+# The checklist step each guided page (?from=start) helps with.
+_STEP_FOR_SECTION = {"resume": "resume", "settings": "prefs", "sources": "sources"}
+# Where a save may send the person afterwards. Never a free-form URL.
+_NEXT_PAGES = {"start": "/start"}
+
+
+def saved_redirect(profile: Profile, next_page: object, default: str) -> RedirectResponse:
+    """Post/redirect/get after a save: to an allowlisted `next` page, else `default`."""
+    suffix = _NEXT_PAGES.get(next_page) if isinstance(next_page, str) else None
+    target = f"/p/{profile.slug}{suffix}" if suffix else default
+    return RedirectResponse(target, status_code=303)
+
+
+def section_for(suffix: str) -> str:
+    """The sidebar section for a path suffix like "/settings" or "/job/12"."""
+    first = suffix.strip("/").split("/", 1)[0]
+    return _SECTIONS.get(first, first)
 
 
 def apply_status(db_path: Path, job_id: int, status: str) -> None:

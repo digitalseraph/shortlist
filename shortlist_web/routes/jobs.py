@@ -16,10 +16,12 @@ from shortlist import budget, paths
 from shortlist.config import Prefs, load_config, load_prefs
 from shortlist.job_flags import job_flags
 from shortlist.profiles import Profile
+from shortlist.ranker.hard_filter import passes
 from shortlist.store import db as store_db
 from shortlist.study import is_stale, load_study_list, run_study
 from shortlist.tracker.state import InvalidStatusTransitionError, allowed_next
 from shortlist_tui.data import JobRow, list_job_rows
+from shortlist_tui.data import _format_comp as format_comp
 from shortlist_web.routes._shared import (
     apply_status,
     get_env,
@@ -63,6 +65,7 @@ def _sort_rows(rows: list[JobRow], sort: str, direction: str) -> list[JobRow]:
 
 
 _MAX_AGE_CHOICES = (7, 30, 90, 365, 0)  # 0 = "all"
+_DEFAULT_MAX_AGE = 365
 
 
 def _prefs_or_none(profile: Profile) -> Prefs | None:
@@ -79,7 +82,7 @@ def job_list(
     profile: Profile = Depends(profile_dep),
     q: str | None = None,
     min_score: int = 0,
-    max_age_days: int = 365,
+    max_age_days: int = _DEFAULT_MAX_AGE,
     remote_only: bool = False,
     show_unfit: bool = False,
     sort: str = "score",
@@ -90,7 +93,7 @@ def job_list(
     if dir not in ("asc", "desc"):
         dir = "desc"
     if max_age_days not in _MAX_AGE_CHOICES:
-        max_age_days = 365
+        max_age_days = _DEFAULT_MAX_AGE
     rows = list_job_rows(
         profile.db_path,
         min_score=min_score if min_score else None,
@@ -119,6 +122,7 @@ def job_list(
         remote_only=remote_only,
         show_unfit=show_unfit,
         unfit_count=unfit_count,
+        filtered=bool(q or min_score or remote_only or max_age_days != _DEFAULT_MAX_AGE),
         sort=sort,
         dir=dir,
     )
@@ -150,6 +154,7 @@ def _render_detail(
     if not jobs:
         raise HTTPException(404, "job not found")
     job = jobs[0]
+    prefs = _prefs_or_none(profile)
     out_dir = _load_tailor_dir(profile.db_path, job_id)
     materials: dict[str, str | None] = {}
     if out_dir and out_dir.exists():
@@ -166,6 +171,8 @@ def _render_detail(
                 job=job,
                 description_html=safe_description(job.description_md),
                 flags=job_flags(job),
+                fits=prefs is None or passes(job, prefs),
+                pay=format_comp(job.comp_min, job.comp_max).replace("—", ""),
                 materials=materials,
                 allowed_next=sorted(allowed_next(job.status)),
                 error=error,

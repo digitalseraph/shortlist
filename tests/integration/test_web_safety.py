@@ -92,8 +92,12 @@ def test_htmx_is_served_locally_not_from_a_cdn(client: TestClient) -> None:
 def test_toast_is_a_live_region_and_switcher_has_a_label(client: TestClient) -> None:
     profiles.create("david", "David")
     page = client.get("/p/david/").text
-    assert '<div id="toast" role="status" aria-live="polite" aria-atomic="true">' in page
-    assert 'class="profile-switcher" aria-label="Person"' in page
+    assert (
+        '<div id="toast" class="toast-region" role="status" aria-live="polite" '
+        'aria-atomic="true">' in page
+    )
+    assert '<label for="person-switcher">Person</label>' in page
+    assert '<select id="person-switcher"' in page
 
 
 def test_error_toast_is_announced_as_an_alert(client: TestClient) -> None:
@@ -178,11 +182,14 @@ def test_run_buttons_disable_themselves_while_in_flight(client: TestClient) -> N
 
 def test_duplicate_person_re_renders_the_form_with_the_error(client: TestClient) -> None:
     profiles.create("david", "David")
-    r = client.post("/profiles", data={"slug": "david", "display_name": "Dave"})
+    r = client.post(
+        "/profiles", data={"slug": "david", "display_name": "Dave", "titles": "Teacher"}
+    )
     assert r.status_code == 400
     assert 'name="display_name"' in r.text
     assert 'value="Dave"' in r.text
-    assert 'class="error"' in r.text
+    assert 'class="error-text"' in r.text
+    assert "already exists" in r.text
 
 
 def test_blank_person_name_re_renders_the_form(client: TestClient) -> None:

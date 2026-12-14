@@ -1,16 +1,20 @@
 {% extends "base.html" %}
-{% block title %}Sources - {{ active.display_name }}{% endblock %}
+{% block title %}Sources - {{ active.display_name }} - Shortlist{% endblock %}
 {% block content %}
-<h1>Sources - {{ active.display_name }}</h1>
+<h1>Sources</h1>
 <p class="dim small">
-  Choose where Fetch looks for jobs. A source runs when it's switched on and has
+  Choose where Find new jobs looks. A source runs when it's switched on and has
   something to search (companies, searches or feeds). Switching one off keeps
-  its settings. Search locations are set on <a href="/p/{{ active.slug }}/settings">Settings</a>.
+  its settings. Search locations are set on <a href="/p/{{ active.slug }}/settings">Preferences</a>.
 </p>
 {% if note %}<p class="dim">{{ note }}</p>{% endif %}
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
 
-<form method="post" action="/p/{{ active.slug }}/sources">
+{% if from_start %}
+<p class="step-note"><strong>Where most people start:</strong> hospitals and clinics use Workday or iCIMS career sites. Schools use AppliTrack districts. For anything else, try LinkedIn or Indeed searches.</p>
+{% endif %}
+<form method="post" action="/p/{{ active.slug }}/sources{% if from_start %}?from=start{% endif %}">
+  {% if from_start %}<input type="hidden" name="next" value="start">{% endif %}
   {% for card in cards %}
   {% set info = card.info %}
   <fieldset class="source-card{% if not info.built %} dim{% endif %}">
@@ -26,7 +30,7 @@
       <strong>{{ info.label }}</strong> <span class="small">Not built yet</span>
       {% endif %}
       <span class="dim small">{{ info.access }}</span>
-      {% if card.on %}<span class="small">· running</span>{% endif %}
+      {% if card.on %}<span class="badge status-applied">On</span>{% endif %}
     </legend>
     <p><strong>Targets:</strong> {{ info.targets }}</p>
     <p class="small">{{ info.description }}</p>
@@ -44,13 +48,13 @@
     {% endfor %}
     {% if card.status %}
     <p class="dim small">
-      {{ card.status.job_count }} job{{ "s" if card.status.job_count != 1 }} stored
-      {% if card.status.last_fetched_at %}· last fetched {{ card.status.last_fetched_at }}{% endif %}
-      {% if card.status.cooldown_until %}· <strong>Paused until {{ card.status.cooldown_until.strftime("%Y-%m-%d %H:%M") }} UTC</strong> after being blocked{% endif %}
+      {{ card.status.job_count }} job{{ "s" if card.status.job_count != 1 }} stored.
+      {% if card.status.last_fetched_at %}Last searched {{ card.status.last_fetched_at }}.{% endif %}
+      {% if card.status.cooldown_until %}<strong>Paused until {{ card.status.cooldown_until.strftime("%Y-%m-%d %H:%M") }} UTC</strong> after being blocked.{% endif %}
     </p>
     {% endif %}
   </fieldset>
   {% endfor %}
-  <div><button type="submit">Save sources</button></div>
+  <div><button type="submit" class="btn-primary">Save sources</button></div>
 </form>
 {% endblock %}

@@ -1,1 +1,1 @@
-<div class="toast {{ severity }}"{% if severity == "error" %} role="alert"{% endif %}>{{ message }}{% if link_href %} <a href="{{ link_href }}">{{ link_text }}</a>{% endif %}</div>
+<div class="toast tone-{{ severity }} {{ severity }}"{% if severity == "error" %} role="alert"{% endif %}><span>{{ message }}</span>{% if link_href %} <a href="{{ link_href }}">{{ link_text }}</a>{% endif %}<button type="button" class="toast-close" onclick="this.parentElement.remove()">Close<span class="visually-hidden"> message</span></button></div>

@@ -1,5 +1,5 @@
-{% extends "base_plain.html" %}
-{% block title %}People — Shortlist{% endblock %}
+{% extends "base.html" %}
+{% block title %}People - Shortlist{% endblock %}
 {% block content %}
 <h1>People</h1>
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
@@ -16,5 +16,5 @@
   </li>
   {% endfor %}
 </ul>
-<p><a href="/profiles/new">Add a person…</a></p>
+<div class="form-actions"><a class="btn btn-primary" href="/profiles/new">Add a person</a></div>
 {% endblock %}

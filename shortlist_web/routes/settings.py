@@ -29,6 +29,7 @@ from shortlist_web.routes._shared import (
     get_env,
     page_context,
     profile_dep,
+    saved_redirect,
     write_with_backup,
 )
 
@@ -137,10 +138,11 @@ def _render_settings(
     return HTMLResponse(html, status_code=code)
 
 
-def _saved(profile: Profile) -> RedirectResponse:
+def _saved(profile: Profile, next_page: object = None) -> RedirectResponse:
     """Post/redirect/get after a save: a refresh then re-reads instead of re-posting,
-    and the profile switcher (which keeps the current path) lands on a GET page."""
-    return RedirectResponse(f"/p/{profile.slug}/settings?saved=1", status_code=303)
+    and the profile switcher (which keeps the current path) lands on a GET page.
+    `next_page` "start" returns to the getting-started checklist."""
+    return saved_redirect(profile, next_page, f"/p/{profile.slug}/settings?saved=1")
 
 
 @router.get("/settings", response_class=HTMLResponse)
@@ -154,7 +156,8 @@ def settings_view(
 async def save_prefs_form(
     request: Request, profile: Profile = Depends(profile_dep)
 ) -> HTMLResponse | RedirectResponse:
-    data = settings_forms.prefs_data(await request.form(), current_prefs(profile))
+    form = await request.form()
+    data = settings_forms.prefs_data(form, current_prefs(profile))
     try:
         prefs = Prefs.model_validate(data)
     except ValidationError as exc:
@@ -162,7 +165,7 @@ async def save_prefs_form(
         return _render_settings(request, profile, prefs_values=data, prefs_errors=errors, code=400)
     text = settings_forms.to_yaml(settings_forms.PREFS_HEADER, prefs)
     write_with_backup(profile.prefs_path, text)
-    return _saved(profile)
+    return _saved(profile, form.get("next"))
 
 
 @router.post("/settings/titles/add", response_class=HTMLResponse, response_model=None)
@@ -197,7 +200,8 @@ async def save_config_form(
     except yaml.YAMLError as exc:
         message = f"config.yaml is not valid YAML ({exc}); fix it under Advanced."
         return _render_settings(request, profile, config_errors={"_form": message}, code=400)
-    data = settings_forms.config_data(await request.form(), current)
+    form = await request.form()
+    data = settings_forms.config_data(form, current)
     try:
         config = Config.model_validate(data)
     except ValidationError as exc:
@@ -207,7 +211,7 @@ async def save_config_form(
             request, profile, config_values=submitted, config_errors=errors, code=400
         )
     write_with_backup(path, settings_forms.to_yaml(settings_forms.CONFIG_HEADER, config))
-    return _saved(profile)
+    return _saved(profile, form.get("next"))
 
 
 def _save_yaml(

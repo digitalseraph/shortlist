@@ -1,0 +1,13 @@
+{% from "_steps.html" import step_action %}
+{% set step = setup.next_step %}
+<section class="next-step" aria-labelledby="next-step-title">
+  <div>
+    <h2 id="next-step-title">Next: {{ step.title }}</h2>
+    <p>{{ step.why }} Setup {{ setup.done }} of {{ setup.required }} done.</p>
+    {% if step.detail %}<p class="detail">{{ step.detail }}</p>{% endif %}
+  </div>
+  <div class="form-actions">
+    {{ step_action(step, primary=true) }}
+    <a class="btn-quiet" href="/p/{{ active.slug }}/start">See all steps</a>
+  </div>
+</section>

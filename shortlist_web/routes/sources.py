@@ -19,6 +19,7 @@ from shortlist_web.routes._shared import (
     get_env,
     page_context,
     profile_dep,
+    saved_redirect,
     write_with_backup,
 )
 
@@ -80,7 +81,8 @@ def sources_view(
 async def save_sources(
     request: Request, profile: Profile = Depends(profile_dep)
 ) -> HTMLResponse | RedirectResponse:
-    data = settings_forms.sources_data(await request.form(), current_prefs(profile))
+    form = await request.form()
+    data = settings_forms.sources_data(form, current_prefs(profile))
     try:
         prefs = Prefs.model_validate(data)
     except ValidationError as exc:
@@ -88,4 +90,4 @@ async def save_sources(
     write_with_backup(
         profile.prefs_path, settings_forms.to_yaml(settings_forms.PREFS_HEADER, prefs)
     )
-    return RedirectResponse(f"/p/{profile.slug}/sources?saved=1", status_code=303)
+    return saved_redirect(profile, form.get("next"), f"/p/{profile.slug}/sources?saved=1")

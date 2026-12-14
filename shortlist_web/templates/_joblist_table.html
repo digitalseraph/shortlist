@@ -1,39 +1,65 @@
+{% set base = "/p/" ~ active.slug %}
 {% macro sort_th(col, label, classes="") %}
   {% set is_active = sort == col %}
   {% set new_dir = "asc" if is_active and dir == "desc" else "desc" %}
-  {% set arrow = "" %}
-  {% if is_active %}{% set arrow = " ▼" if dir == "desc" else " ▲" %}{% endif %}
-  <th class="sortable {% if is_active %}sort-active{% endif %} {{ classes }}">
-    <a href="#"
-       hx-get="/p/{{ active.slug }}/?sort={{ col }}&dir={{ new_dir }}"
-       hx-target="#joblist-wrap"
-       hx-swap="outerHTML"
-       hx-push-url="true"
-       hx-include="[name='q'],[name='min_score'],[name='max_age_days'],[name='remote_only'],[name='show_unfit']">{{ label }}{{ arrow }}</a>
+  <th class="{{ classes }}"{% if is_active %} aria-sort="{{ 'descending' if dir == 'desc' else 'ascending' }}"{% endif %}>
+    <button type="button" class="sort-btn"
+            hx-get="{{ base }}/?sort={{ col }}&dir={{ new_dir }}"
+            hx-target="#joblist-wrap" hx-swap="outerHTML" hx-push-url="true"
+            hx-include="#job-filters">{{ label }}{% if is_active %} <span class="sort-dir" aria-hidden="true">{{ "▼" if dir == "desc" else "▲" }}</span>{% endif %}</button>
   </th>
 {% endmacro %}
-<div id="joblist-wrap">
+<div id="joblist-wrap"
+     hx-get="{{ base }}/" hx-trigger="run-finished from:body" hx-target="this" hx-swap="outerHTML"
+     hx-include="#job-filters, #joblist-wrap [name='sort'], #joblist-wrap [name='dir']">
 <input type="hidden" name="sort" value="{{ sort }}">
 <input type="hidden" name="dir" value="{{ dir }}">
+{% if rows %}
+<div class="bulk">
+  <label class="check hide-sm"><input type="checkbox" id="select-all"> Select all shown</label>
+  <button type="button" class="btn-small hide-sm" hx-post="{{ base }}/rank/selected" hx-disabled-elt="this"
+          hx-include=".job-select:checked" hx-target="#toast" hx-swap="innerHTML"
+          aria-describedby="rerank-hint">Double-check ticked jobs with AI</button>
+  <span id="rerank-hint" class="visually-hidden">Asks Claude to re-read the jobs you ticked. Small cost.</span>
+  <span>{{ rows | length }} shown{% if unfit_count and not show_unfit %}, {{ unfit_count }} hidden because they don't match your preferences{% endif %}.</span>
+</div>
+<div class="table-wrap">
 <table class="job-table">
   <thead>
     <tr>
-      <th class="select"><input type="checkbox" id="select-all" title="select all visible"></th>
-      {{ sort_th("score", "Score") }}
-      {{ sort_th("company", "Company") }}
-      {{ sort_th("title", "Title") }}
-      {{ sort_th("location", "Location") }}
-      {{ sort_th("comp", "Comp") }}
-      {{ sort_th("posted", "Posted") }}
+      <th class="select hide-sm"><span class="visually-hidden">Select</span></th>
+      {{ sort_th("score", "Match", "score") }}
+      {{ sort_th("title", "Job") }}
+      {{ sort_th("comp", "Pay", "hide-sm") }}
+      {{ sort_th("posted", "Posted", "hide-sm") }}
       {{ sort_th("status", "Status") }}
-      <th colspan="2"></th>
+      <th class="hide-sm"><span class="visually-hidden">Actions</span></th>
     </tr>
   </thead>
   <tbody id="job-tbody">
     {% for row in rows %}{% include "_job_row.html" %}{% endfor %}
   </tbody>
 </table>
-{% if not rows %}
-<p class="empty">No jobs found. Click <strong>Fetch</strong> to pull from sources.</p>
+</div>
+{% else %}
+<div class="empty-state table-wrap">
+  {% if filtered %}
+  <p>No jobs match these filters.</p>
+  <div class="form-actions"><a class="btn" href="{{ base }}/">Clear filters</a></div>
+  {% elif unfit_count and not show_unfit %}
+  <p>All {{ unfit_count }} jobs are hidden because they don't match your preferences.</p>
+  <div class="form-actions">
+    <a class="btn" href="{{ base }}/?show_unfit=true">Show hidden jobs</a>
+    <a class="btn-quiet" href="{{ base }}/settings">Edit preferences</a>
+  </div>
+  {% elif setup and setup.show %}
+  <p>No jobs yet. Finish the steps in <a href="{{ base }}/start">Getting started</a> to run your first search.</p>
+  {% else %}
+  <p>No jobs yet. Find new jobs to search your sources.</p>
+  <div class="form-actions">
+    <button type="button" class="btn-primary" hx-post="{{ base }}/fetch" hx-disabled-elt="this" hx-target="#toast" hx-swap="innerHTML">Find new jobs</button>
+  </div>
+  {% endif %}
+</div>
 {% endif %}
 </div>

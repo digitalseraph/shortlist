@@ -12,7 +12,7 @@ embedding.
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 
 from shortlist import profiles, resumes
 from shortlist.profiles import Profile
@@ -26,7 +26,7 @@ from shortlist.resume_export import (
 from shortlist.resume_import import MAX_RESUME_BYTES, UnsupportedResumeError, extract_text
 from shortlist.resumes import ResumeError
 from shortlist.tailor.pdf import PandocMissingError, PandocRenderError
-from shortlist_web.routes._shared import get_env, page_context, profile_dep
+from shortlist_web.routes._shared import get_env, page_context, profile_dep, saved_redirect
 
 router = APIRouter()
 
@@ -178,18 +178,21 @@ def export_resume_file(
     )
 
 
-@router.post("/resume", response_class=HTMLResponse)
+@router.post("/resume", response_class=HTMLResponse, response_model=None)
 def save_resume(
     request: Request,
     profile: Profile = Depends(profile_dep),
     text: str = Form(...),
     resume: str | None = Form(None),
-) -> HTMLResponse:
+    next: str = Form(""),  # noqa: A002 - the form field's name
+) -> HTMLResponse | RedirectResponse:
     name = resume or profile.active_resume
     try:
         resumes.save(profile, name, text)
     except ResumeError as exc:
         return _error(request, profile, exc, name, text)
+    if next:
+        return saved_redirect(profile, next, f"/p/{profile.slug}/resume?resume={name}")
     note = (
         "Saved. The next rank will re-embed."
         if name == profile.active_resume

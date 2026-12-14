@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Settings — Shortlist{% endblock %}
+{% block title %}Preferences - {{ active.display_name }} - Shortlist{% endblock %}
 
 {% macro err(errors, name) %}{% if errors.get(name) %}<span class="error small">{{ errors[name] }}</span>{% endif %}{% endmacro %}
 
@@ -40,15 +40,17 @@
 {% endmacro %}
 
 {% block content %}
-<h1>Settings</h1>
-{% if note %}<p class="dim">{{ note }}</p>{% endif %}
+<h1>Preferences</h1>
+<p class="muted">What {{ active.display_name }} is looking for and where. Jobs that miss these are hidden on the Jobs page.</p>
+{% if note %}<p class="toast tone-success" role="status">{{ note }}</p>{% endif %}
 
 <section class="settings-section">
   <h2>Search preferences</h2>
   <p class="dim small">Just for {{ active.display_name }}. One item per line in the text boxes.</p>
   {{ err(prefs_errors, "_form") }}
-  <form method="post" action="/p/{{ active.slug }}/settings/prefs/form" class="settings-form">
-    <fieldset>
+  <form method="post" action="/p/{{ active.slug }}/settings/prefs/form{% if from_start %}?from=start{% endif %}" class="settings-form">
+    {% if from_start %}<input type="hidden" name="next" value="start">{% endif %}
+    <fieldset id="what">
       <legend>What</legend>
       {{ lines_field(prefs_values, prefs_errors, "titles", "Job titles", "Matched as part of the job title.") }}
       {{ lines_field(prefs_values, prefs_errors, "description_keywords", "Also keep jobs whose description mentions", "For employers that use generic titles. Works when the seniority list is empty. One per line.") }}
@@ -67,7 +69,7 @@
     </fieldset>
     <p class="small">Companies, searches, feeds and which sources run are on the
       <a href="/p/{{ active.slug }}/sources">Sources</a> page.</p>
-    <div><button type="submit">Save preferences</button></div>
+    <div><button type="submit" class="btn-primary">Save preferences</button></div>
   </form>
 </section>
 
@@ -88,11 +90,12 @@
 </section>
 {% endif %}
 
-<section class="settings-section">
-  <h2>Shared configuration</h2>
-  <p class="dim small">Used by every profile. The API key itself is never stored here, only the name of the environment variable that holds it.</p>
+<details class="settings-section" id="shared"{% if config_errors %} open{% endif %}>
+  <summary>Shared settings (for whoever set up Shortlist)</summary>
+  <p class="dim small">These apply to everyone. The API key itself is never stored here, only the name of the environment variable that holds it.</p>
   {{ err(config_errors, "_form") }}
-  <form method="post" action="/p/{{ active.slug }}/settings/config/form" class="settings-form">
+  <form method="post" action="/p/{{ active.slug }}/settings/config/form{% if from_start %}?from=start{% endif %}" class="settings-form">
+    {% if from_start %}<input type="hidden" name="next" value="start">{% endif %}
     <fieldset>
       <legend>Anthropic and budget</legend>
       {{ text_field(config_values, config_errors, "key_env_var", "API key environment variable") }}
@@ -113,9 +116,9 @@
     </fieldset>
     <div><button type="submit">Save configuration</button></div>
   </form>
-</section>
+</details>
 
-<details class="settings-section" {% if config_error or prefs_error %}open{% endif %}>
+<details class="settings-section" {% if (config_error or prefs_error) and not from_start %}open{% endif %}>
   <summary>Advanced: edit YAML</summary>
 
   <h2>Config <span class="dim">{{ config_path }}</span></h2>
@@ -136,5 +139,9 @@
 </details>
 
 <datalist id="place-options"></datalist>
+<script>
+  // Links to #shared (the getting-started AI step) open the collapsed section.
+  if (location.hash === "#shared") document.getElementById("shared").open = true;
+</script>
 <script src="/static/settings.js" defer></script>
 {% endblock %}

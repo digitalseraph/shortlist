@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}Logs - {{ active.display_name }}{% endblock %}
+{% block title %}Logs - {{ active.display_name }} - Shortlist{% endblock %}
 {% block content %}
 <h1>Logs - {{ active.display_name }}</h1>
 <p class="dim small">Past fetch, rank and tailor runs, newest first. Times are UTC.</p>
 
 {% if not history %}
-<p>No runs yet. Use Fetch or Rank in the header to start one.</p>
+<p>No runs yet. Press Find new jobs on the <a href="/p/{{ active.slug }}/">Jobs</a> page to start one.</p>
 {% endif %}
 
 {% for run, lines in history %}
