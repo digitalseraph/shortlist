@@ -327,8 +327,19 @@ class WorkdaySource(Source):
                     job = self._fetch_detail(site, posting, now)
                     if job:
                         yield job
+            except httpx.HTTPStatusError as e:
+                if e.response.status_code == 429:
+                    # Still throttled after every retry: more queries only draw more 429s.
+                    logger.warning(
+                        "workday: %s is rate limiting searches; trying it again next time",
+                        site.company,
+                    )
+                    return
+                logger.warning(
+                    "workday search %r failed for %s/%s: %s", query, site.host, site.site, e
+                )
             except (httpx.HTTPError, ValueError, KeyError) as e:
-                # One failed search (often a 429) costs that query, not the site.
+                # Any other failed search costs that query, not the site.
                 logger.warning(
                     "workday search %r failed for %s/%s: %s", query, site.host, site.site, e
                 )

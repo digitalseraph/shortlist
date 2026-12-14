@@ -197,13 +197,13 @@ def test_title_filter_skips_detail_calls_for_titles_that_cannot_fit() -> None:
 
 @respx.mock
 def test_failed_search_skips_only_that_query() -> None:
-    """A rate-limited search page drops one query, not the whole site."""
+    """A search that keeps failing drops one query, not the whole site."""
     search = respx.post(f"{API}/jobs").mock(
         side_effect=[
-            httpx.Response(429),
-            httpx.Response(429),
-            httpx.Response(429),
-            httpx.Response(429),  # "epic" gives up after 4 tries
+            httpx.Response(500),
+            httpx.Response(500),
+            httpx.Response(500),
+            httpx.Response(500),  # "epic" gives up after 4 tries
             httpx.Response(200, json=_load("search_page2.json") | {"total": 1}),
         ]
     )
@@ -229,3 +229,14 @@ def test_logs_progress_per_site(caplog: pytest.LogCaptureFixture) -> None:
         "workday: searching Wellstar Health (1 of 1)",
         "workday: Wellstar Health: 3 jobs",
     ]
+
+
+@respx.mock
+def test_rate_limited_site_is_left_for_next_time() -> None:
+    """Still 429 after every retry: the site is throttling us, so skip its other queries."""
+    search = respx.post(f"{API}/jobs").mock(return_value=httpx.Response(429))
+
+    out = list(WorkdaySource([WELLSTAR], ["epic", "beaker", "pacs"], delay_s=0).fetch(since=None))
+
+    assert out == []
+    assert search.call_count == 4  # one query's retries, then the site is skipped
