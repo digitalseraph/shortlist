@@ -1,0 +1,11 @@
+{# A job's match score. Only a job that fits and scores in the top band gets
+   the highlighter; the hidden text keeps the meaning off color alone. #}
+{% macro score(value, fits) -%}
+{%- if value is none -%}
+<span class="score-none hint">Not scored</span>
+{%- elif highlighted(value, fits) -%}
+<span class="hl">{{ value }}<span class="visually-hidden"> strong match</span></span>
+{%- else -%}
+<span class="score-plain">{{ value }}</span>
+{%- endif -%}
+{%- endmacro %}
