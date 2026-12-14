@@ -172,7 +172,7 @@ def page_context(request: Request, profile: Profile, **extra: object) -> dict[st
         "all_profiles": profiles.list_profiles(),
         "switch_suffix": suffix,
         "section": section,
-        "activity": activity.build(request.app, profile),
+        "activity": activity.build(request.app, profile, with_sources=suffix == "/"),
         "setup": setup,
         "from_start": from_start,
         "step": setup.step(step_key) if from_start and step_key else None,

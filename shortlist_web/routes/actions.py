@@ -360,13 +360,15 @@ def activity_panel(
     profile: Profile = Depends(profile_dep),
     was_running: bool = False,
     details_open: bool = False,
+    sources: bool = False,
 ) -> HTMLResponse:
     """The activity panel. When a run the last poll saw has ended, fire
     "run-finished" so the job list and checklist refresh themselves.
 
-    `details_open` comes from the panel itself (hx-vals), so a Details list
-    the person opened stays open across the 2 s re-renders."""
-    panel = activity.build(request.app, profile, was_running=was_running)
+    `details_open` and `sources` come from the panel itself (hx-vals), so a
+    Details list the person opened stays open across the 2 s re-renders, and
+    the Jobs page keeps its per-source progress bars."""
+    panel = activity.build(request.app, profile, was_running=was_running, with_sources=sources)
     finished = was_running and not panel.running
     headers = {"HX-Trigger": "run-finished"} if finished else None
     return HTMLResponse(_render_panel(request, profile, panel, details_open), headers=headers)
@@ -388,6 +390,7 @@ def stop_run(
     request: Request,
     profile: Profile = Depends(profile_dep),
     details_open: bool = Form(default=False),
+    sources: bool = Form(default=False),
 ) -> HTMLResponse:
     """Ask a run to stop at its next check point; answer with the refreshed panel.
 
@@ -401,7 +404,7 @@ def stop_run(
     if current is None or current.id != run_id or not runs.request_cancel(profile.db_path, run_id):
         return _to_toast(toast(request, "That run has already finished.", "info", code=409))
     # The run may end before this renders; then say so, as a poll would.
-    panel = activity.build(request.app, profile, was_running=True)
+    panel = activity.build(request.app, profile, was_running=True, with_sources=sources)
     headers = None if panel.running else {"HX-Trigger": "run-finished"}
     return HTMLResponse(_render_panel(request, profile, panel, details_open), headers=headers)
 

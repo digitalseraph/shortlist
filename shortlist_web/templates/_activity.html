@@ -1,10 +1,12 @@
 {% from "_stop_button.html" import stop_button %}
+{% from "_icons.html" import icon %}
 {# The activity panel. Polls every 2s only while a run is going; otherwise it
-   waits for a "run-started" event from an action button. #}
+   waits for a "run-started" event from an action button. On the Jobs page
+   (`with_sources`) it also lists each source of a job search with its bar. #}
 <div id="activity" class="activity{% if activity.state %} is-{{ activity.state }}{% endif %}"
      hx-get="/p/{{ active.slug }}/activity{% if activity.running %}?was_running=1{% endif %}"
      hx-trigger="run-started from:body{% if activity.running %}, every 2s{% endif %}"
-     hx-vals='js:{details_open: document.querySelector("#activity details[open]") ? 1 : 0}'
+     hx-vals='js:{details_open: document.querySelector("#activity details[open]") ? 1 : 0{% if activity.with_sources %}, sources: 1{% endif %}}'
      hx-swap="outerHTML">
   {%- if activity.state %}
   <p>
@@ -13,6 +15,33 @@
     {% if activity.link %}<a href="{{ activity.link[0] }}">{{ activity.link[1] }}</a>{% endif %}
     {% if activity.stop_run_id %}{{ stop_button(active.slug, activity.stop_run_id) }}{% endif %}
   </p>
+  {% if activity.sources %}
+  {# Re-rendered every 2s: kept out of the live region so bars aren't read out each time. #}
+  <ul class="source-progress" aria-label="Progress by source" aria-live="off">
+    {% for s in activity.sources %}
+    <li class="sp is-{{ s.state }}">
+      <span class="sp-name">{{ s.name }}</span>
+      <div class="sp-track">
+        {% if s.indeterminate %}
+        <progress aria-label="{{ s.aria_label }}"></progress>
+        {% elif s.has_bar %}
+        <progress value="{{ s.value }}" max="{{ s.max }}" aria-label="{{ s.aria_label }}"></progress>
+        {% endif %}
+        <span class="sp-label">
+          {%- if s.state == "queued" %}Waiting
+          {%- elif s.state == "failed" %}{{ icon("circle-alert", 16) }}{{ s.label or "It stopped with an error." }}
+          {%- elif s.state == "stopped" %}Stopped{% if s.done %} after {{ s.steps }}{% endif %}
+          {%- elif s.state == "done" %}Done{% if s.steps %}, {{ s.steps }}{% endif %}
+          {%- else %}{{ s.label }}{% endif -%}
+        </span>
+      </div>
+      {% if s.state in ("running", "done", "stopped") %}
+      <span class="sp-count{% if not s.jobs %} is-zero{% endif %}">{% if s.state == "done" %}{{ icon("circle-check", 16) }}{% endif %}{{ s.jobs_text }}</span>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
   {% if activity.lines %}
   <details aria-live="off"{% if details_open %} open{% endif %}>
     <summary>Details</summary>
