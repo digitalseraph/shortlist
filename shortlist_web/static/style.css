@@ -565,6 +565,43 @@ p.toast.tone-success::before {
 .btn-ghost.btn-stop { color: var(--danger); }
 .btn-ghost.btn-stop:hover { background: var(--danger-tint); }
 .activity summary { color: var(--action); cursor: pointer; font-size: var(--text-sm); min-height: 0; padding: 0; }
+/* Per-source progress of a job search (Jobs page). Name, bar, jobs saved;
+   what the source is doing goes under its bar. Skipped rows have no bar. */
+.source-progress { list-style: none; padding: 0; margin: var(--space-3) 0 0; display: grid; gap: var(--space-2); font-size: var(--text-sm); max-width: none; }
+.sp {
+  display: grid;
+  grid-template-columns: minmax(8rem, 13rem) minmax(0, 1fr) 7rem;
+  grid-template-areas: "name bar count" ". label .";
+  align-items: center;
+  column-gap: var(--space-4);
+}
+.sp-track { display: contents; }
+.sp-name { grid-area: name; font-weight: 600; color: var(--ink); }
+.sp progress { grid-area: bar; max-width: none; }
+.sp-label { grid-area: label; color: var(--muted); display: flex; align-items: baseline; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; }
+.sp-count { grid-area: count; justify-self: end; display: inline-flex; align-items: center; gap: var(--space-1); color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sp-count .icon { color: var(--action); }
+.sp-count.is-zero { color: var(--muted); }
+.sp-label .icon { flex: none; align-self: flex-start; margin-top: 0.15em; }
+.sp.is-skipped .sp-label, .sp.is-failed .sp-label { grid-area: bar; }
+.sp.is-skipped .sp-name { color: var(--muted); font-weight: 400; }
+.sp.is-failed .sp-label { color: var(--danger); }
+.sp.is-queued .sp-name { color: var(--muted); }
+.sp.is-stopped progress::-webkit-progress-value { background: var(--line-strong); }
+.sp.is-stopped progress::-moz-progress-bar { background: var(--line-strong); }
+/* A source that has not said how many steps it has: a band slides along the track. */
+.sp progress:indeterminate {
+  background: linear-gradient(90deg, var(--sunk) 0 40%, var(--action) 40% 60%, var(--sunk) 60%) var(--sunk);
+  background-size: 250% 100%;
+  animation: sp-slide 1.6s linear infinite;
+}
+.sp progress:indeterminate::-webkit-progress-bar { background: transparent; }
+.sp progress:indeterminate::-moz-progress-bar { background: transparent; }
+@keyframes sp-slide { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (max-width: 540px) {
+  .sp { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name count" "bar bar" "label label"; row-gap: var(--space-1); }
+}
+
 .activity-lines { list-style: none; padding: 0; margin: var(--space-2) 0 0; font-family: var(--mono); font-size: 0.8125rem; color: var(--muted); }
 
 .spinner {
@@ -1120,4 +1157,6 @@ tbody th { font-weight: 400; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
   .spinner { border-top-color: var(--line-strong); }
+  /* No sliding band: a tinted track says "working" without motion. */
+  .sp progress:indeterminate { background: var(--action-tint); }
 }

@@ -142,7 +142,9 @@ class JoobleSource(Source):
         # search_bodies() runs queries x locations in this same order.
         remote_flags = [loc == places.REMOTE for _ in self._queries for loc in self._locations]
         try:
-            for body, remote in zip(self.search_bodies(), remote_flags, strict=True):
+            searches = list(zip(self.search_bodies(), remote_flags, strict=True))
+            labels = self._searches(self._queries, self._locations)
+            for body, remote in self._each(searches, labels):
                 out.extend(self._search(key, body, remote=remote))
         except _StopRun as e:
             logger.warning("jooble: %s; stopping with %d jobs", e, len(out))

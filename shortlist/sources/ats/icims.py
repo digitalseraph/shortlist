@@ -357,11 +357,17 @@ class IcimsSource(Source):
         seen: set[str] = set()
         progress = {"progress": True}  # kept in the run log; see shortlist.store.runs
         total = len(self._portals)
+        # One step per search: every query on every portal. A portal that is
+        # skipped or stops early still counts all of its searches.
+        per = len(self._queries)
+        steps = total * per
         for n, line in enumerate(self._portals, start=1):
+            first = (n - 1) * per
             try:
                 portal = parse_portal(line)
             except ValueError as e:
                 logger.warning("icims: skipping portal: %s", e)
+                self._step(first + per, steps)
                 continue
             if until := self._paused.get(portal.host):
                 logger.info(
@@ -370,11 +376,12 @@ class IcimsSource(Source):
                     clock(until),
                     extra=progress,
                 )
+                self._step(first + per, steps, f"{portal.company}, paused")
                 continue
             logger.info("icims: searching %s (%d of %d)", portal.company, n, total, extra=progress)
             found = 0
             try:
-                for job in self._fetch_portal(portal, seen):
+                for job in self._fetch_portal(portal, seen, first, steps):
                     found += 1
                     yield job
             except RateLimited as e:
@@ -383,11 +390,17 @@ class IcimsSource(Source):
             else:
                 self._outcomes[portal.host] = None
             logger.info("icims: %s: %d jobs", portal.company, found, extra=progress)
+            self._step(first + per, steps, portal.company)
 
-    def _fetch_portal(self, portal: IcimsPortal, seen: set[str]) -> Iterator[RawJob]:
-        """Every query on one portal. A 429 (RateLimited) ends the portal."""
+    def _fetch_portal(
+        self, portal: IcimsPortal, seen: set[str], first: int = 0, steps: int | None = None
+    ) -> Iterator[RawJob]:
+        """Every query on one portal. A 429 (RateLimited) ends the portal.
+        `first` of `steps` searches were done before it."""
         progress = {"progress": True}
         for q, query in enumerate(self._queries, start=1):
+            label = f"{portal.company}, search {q} of {len(self._queries)}"
+            self._step(first + q - 1, steps, label)
             logger.info(
                 'icims: %s: search %d of %d, "%s"',
                 portal.company,

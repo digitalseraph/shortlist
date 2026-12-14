@@ -113,7 +113,8 @@ class LeverSource(Source):
         self._client = client or LeverClient()
 
     def fetch(self, since: datetime | None) -> Iterator[RawJob]:  # noqa: ARG002
-        for site, display in self._companies.items():
+        companies = list(self._companies.items())
+        for site, display in self._each(companies, [d for _, d in companies]):
             for raw in self._client.fetch_company(site):
                 normalized = _normalize(raw, company=display)
                 yield normalized.model_copy(

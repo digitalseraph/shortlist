@@ -132,7 +132,8 @@ class GlassdoorSource(Source):
         out: list[RawJob] = []
         async with headless_context() as ctx:
             page = await ctx.new_page()
-            for url in self.search_urls():
+            labels = self._searches(self._queries, self._locations)
+            for url in self._each(self.search_urls(), labels):
                 logger.info("glassdoor: fetching %s", url)
                 try:
                     blocked = await open_results(

@@ -123,7 +123,7 @@ class AppliTrackSource(Source):
             self._client.close()
 
     def fetch(self, since: datetime | None) -> Iterator[RawJob]:  # noqa: ARG002
-        for district in self._districts:
+        for district in self._each(self._districts):
             try:
                 resp = self._client.get(postings_url(district))
                 resp.raise_for_status()

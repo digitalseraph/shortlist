@@ -67,7 +67,8 @@ class RSSSource(Source):
 
     def fetch(self, since: datetime | None) -> Iterator[RawJob]:  # noqa: ARG002
         out: list[RawJob] = []
-        for url in self._urls:
+        hosts = [urlparse(u).hostname or u for u in self._urls]
+        for url in self._each(self._urls, hosts):
             try:
                 parsed = feedparser.parse(url)
                 channel_title = str(parsed.feed.get("title") or "")

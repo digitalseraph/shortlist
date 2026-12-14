@@ -3,12 +3,25 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from datetime import datetime
-from typing import ClassVar
+from typing import ClassVar, TypeVar
 
+from shortlist import places
 from shortlist.models import RawJob
 from shortlist.sources._ratelimit import RateLimitHit
+
+T = TypeVar("T")
+
+# (done, total, label): `done` of `total` steps finished, `label` is the current one.
+ProgressCallback = Callable[[int, int | None, str], None]
+
+
+def search_label(query: str, location: str | None) -> str:
+    """How one query-in-a-location search reads in progress: '"Analyst" in Atlanta'."""
+    if location == places.REMOTE:
+        return f'"{query}", remote'
+    return f'"{query}" in {location}' if location else f'"{query}"'
 
 
 class Source(ABC):
@@ -19,6 +32,7 @@ class Source(ABC):
     """
 
     name: ClassVar[str]
+    _progress: ProgressCallback | None = None  # nobody watching until set_progress()
 
     @abstractmethod
     def fetch(self, since: datetime | None) -> Iterator[RawJob]:
@@ -40,3 +54,24 @@ class Source(ABC):
         """After fetch(): each target it reached, with the 429 it hit or None
         when it was searched without one. "" stands for the whole source."""
         return {}
+
+    def set_progress(self, callback: ProgressCallback) -> None:
+        """Have `fetch()` report each step (a search, a company, a feed) to `callback`."""
+        self._progress = callback
+
+    def _step(self, done: int, total: int | None, label: str = "") -> None:
+        if self._progress is not None:
+            self._progress(done, total, label)
+
+    def _each(self, items: Sequence[T], labels: Sequence[str] | None = None) -> Iterator[T]:
+        """Yield `items`, one step each: report the step before it runs and the
+        full count after the last. `labels` (default str(item)) name each step."""
+        total = len(items)
+        for n, item in enumerate(items):
+            self._step(n, total, labels[n] if labels is not None else str(item))
+            yield item
+        self._step(total, total, "")
+
+    def _searches(self, queries: Sequence[str], locations: Sequence[str | None]) -> list[str]:
+        """Labels for every query in every location, in the order sources run them."""
+        return [search_label(q, loc) for q in queries for loc in locations]

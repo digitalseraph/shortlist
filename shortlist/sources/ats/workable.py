@@ -120,7 +120,8 @@ class WorkableSource(Source):
         self._client = client or WorkableClient()
 
     def fetch(self, since: datetime | None) -> Iterator[RawJob]:  # noqa: ARG002
-        for sub, display in self._companies.items():
+        companies = list(self._companies.items())
+        for sub, display in self._each(companies, [d for _, d in companies]):
             for raw in self._client.fetch_company(sub):
                 normalized = _normalize(raw, company=display)
                 yield normalized.model_copy(

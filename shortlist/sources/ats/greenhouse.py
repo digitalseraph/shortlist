@@ -124,7 +124,8 @@ class GreenhouseSource(Source):
         self._client = client or GreenhouseClient()
 
     def fetch(self, since: datetime | None) -> Iterator[RawJob]:  # noqa: ARG002
-        for token, display in self._companies.items():
+        companies = list(self._companies.items())
+        for token, display in self._each(companies, [d for _, d in companies]):
             for raw in self._client.fetch_company(token):
                 normalized = _normalize(raw, company=display)
                 # Make external_id unique across boards: prefix with token.
