@@ -48,7 +48,7 @@ def _spend(slug: str, usd_amount: float, model: str = "claude-haiku-4-5") -> Non
 def test_no_paid_calls_shows_what_costs_money_and_what_is_free(client: TestClient) -> None:
     _spend("sam", 0.0, model="cosine_only")  # free scoring alone is not a paid call
     page = client.get("/p/sam/costs").text
-    assert "No paid AI calls yet." in page
+    assert "No paid AI calls yet" in page
     assert "Double-checking jobs with AI" in page
     assert "Finding new jobs" in page
 
@@ -69,7 +69,7 @@ def test_paid_calls_show_per_feature_rows_including_zero(client: TestClient) -> 
 def test_everyone_table_lists_people_who_spent_nothing(client: TestClient) -> None:
     _spend("sam", 1.5)
     page = client.get("/p/claire/costs").text
-    assert "No paid AI calls yet." in page  # Claire's own section
+    assert "No paid AI calls yet" in page  # Claire's own section
     everyone = page[page.index("<h2>Everyone</h2>") :]
     assert '<th scope="row">Claire</th>' in everyone
     assert '<th scope="row">Samantha</th>' in everyone

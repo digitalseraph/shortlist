@@ -1,6 +1,7 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Jobs - {{ active.display_name }} - Shortlist{% endblock %}
-{% block content %}
+{% block head %}
 {% set base = "/p/" ~ active.slug %}
 <div class="page-head">
   <div>
@@ -9,20 +10,30 @@
   </div>
   <div class="page-actions">
     {# While setup is unfinished, the next-step card holds the one primary action. #}
-    <button type="button"{% if not (setup and setup.show) %} class="btn-primary"{% endif %} hx-post="{{ base }}/fetch" hx-disabled-elt="this" hx-target="#toast" hx-swap="innerHTML">Find new jobs</button>
-    <button type="button" hx-post="{{ base }}/rank?mode=no-llm" hx-disabled-elt="this" hx-target="#toast" hx-swap="innerHTML">Score jobs</button>
+    <button type="button"{% if not (setup and setup.show) %} class="btn-primary"{% endif %} hx-post="{{ base }}/fetch" hx-disabled-elt="this" hx-target="#toast" hx-swap="innerHTML">{{ icon("search", 18) }}Find new jobs</button>
+    <button type="button" hx-post="{{ base }}/rank?mode=no-llm" hx-disabled-elt="this" hx-target="#toast" hx-swap="innerHTML">{{ icon("gauge", 18) }}Score jobs</button>
   </div>
 </div>
+{% if counts.fits or counts.applications %}
+<ul class="stats" aria-label="At a glance">
+  <li><strong>{{ counts.fits }}</strong> {{ "job fits" if counts.fits == 1 else "jobs fit" }} you</li>
+  <li><strong>{{ counts.new_this_week }}</strong> posted this week</li>
+  <li><a href="{{ base }}/applications"><strong>{{ counts.applications }}</strong> {{ "application" if counts.applications == 1 else "applications" }} in progress</a></li>
+</ul>
+{% endif %}
+{% endblock %}
+{% block content %}
+{% set base = "/p/" ~ active.slug %}
 
 {% if setup and setup.show and setup.next_step %}{% include "_checklist_card.html" %}{% endif %}
 
-<form id="job-filters" class="filters" action="{{ base }}/" method="get" role="search" aria-label="Filter jobs"
+<form id="job-filters" class="filters panel" action="{{ base }}/" method="get" role="search" aria-label="Filter jobs"
       hx-get="{{ base }}/" hx-target="#joblist-wrap" hx-swap="outerHTML" hx-push-url="true"
       hx-include="#joblist-wrap [name='sort'], #joblist-wrap [name='dir']"
       hx-trigger="input changed delay:300ms from:#f-q, change">
-  <div class="field">
+  <div class="field field-search">
     <label for="f-q">Search</label>
-    <input type="search" id="f-q" name="q" value="{{ q }}" placeholder="Employer or job title">
+    <span class="input-icon">{{ icon("search", 18) }}<input type="search" id="f-q" name="q" value="{{ q }}" placeholder="Employer or job title"></span>
   </div>
   <div class="field">
     <label for="f-min">Lowest match</label>
@@ -38,8 +49,10 @@
       {% endfor %}
     </select>
   </div>
-  <label class="check"><input type="checkbox" name="remote_only" value="true" {% if remote_only %}checked{% endif %}> Remote only</label>
-  <label class="check"><input type="checkbox" name="show_unfit" value="true" {% if show_unfit %}checked{% endif %} aria-describedby="unfit-hint"> Show hidden jobs</label>
+  <div class="filter-checks">
+    <label class="check"><input type="checkbox" name="remote_only" value="true" {% if remote_only %}checked{% endif %}> Remote only</label>
+    <label class="check"><input type="checkbox" name="show_unfit" value="true" {% if show_unfit %}checked{% endif %} aria-describedby="unfit-hint"> Show hidden jobs</label>
+  </div>
   <span id="unfit-hint" class="visually-hidden">Jobs that miss your titles, places or pay floor.</span>
   <noscript><button type="submit">Filter</button></noscript>
 </form>
@@ -50,7 +63,7 @@
   <summary>Clean up</summary>
   <p class="hint">Deletes every job you haven't tailored a resume for. Tailored jobs and your applications stay. This can't be undone.</p>
   <button type="button" class="btn-danger" hx-post="{{ base }}/jobs/purge-untailored" hx-target="#toast" hx-swap="innerHTML"
-          hx-confirm="Delete every job you haven't tailored? This can't be undone.">Delete jobs you haven't tailored</button>
+          hx-confirm="Delete every job you haven't tailored? This can't be undone.">{{ icon("trash-2", 18) }}Delete jobs you haven't tailored</button>
 </details>
 
 <script>
@@ -64,6 +77,14 @@
     }
     const button = document.getElementById("rerank-selected");
     if (button) button.disabled = !document.querySelector(".job-select:checked");
+  });
+  // A click anywhere on a row opens the job, except on the row's own
+  // controls or while selecting text. Keyboard users use the title link.
+  document.addEventListener("click", (e) => {
+    const row = e.target.closest("tr[data-href]");
+    if (!row || e.target.closest("a, button, input, select, label, summary")) return;
+    if (String(window.getSelection())) return;
+    location.href = row.dataset.href;
   });
 </script>
 {% endblock %}

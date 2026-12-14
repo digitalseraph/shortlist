@@ -9,9 +9,15 @@
 {% macro error(name) -%}
 {%- if errors.get(name) %}<p class="error-text" id="e-{{ name }}"><span class="visually-hidden">Error: </span>{{ errors[name] }}</p>{% endif -%}
 {%- endmacro %}
+{% block head %}
+<div class="page-head">
+  <div>
+    <h1>Add a person</h1>
+    <p class="lead">Each person gets their own resume, jobs and board. These answers decide which jobs they see first. They can change them later under Preferences.</p>
+  </div>
+</div>
+{% endblock %}
 {% block content %}
-<h1>Add a person</h1>
-<p class="muted">Each person gets their own resume, jobs and board. These answers decide which jobs they see first. They can change them later under Preferences.</p>
 
 {% if errors %}
 <div class="error-summary" role="alert">
@@ -20,7 +26,7 @@
 </div>
 {% endif %}
 
-<form method="post" action="/profiles">
+<form method="post" action="/profiles" class="panel form-panel">
   <div class="field">
     <label for="f-display_name">Name</label>
     <input id="f-display_name" name="display_name" required autocomplete="off" value="{{ display_name }}"{{ described("display_name") }}>

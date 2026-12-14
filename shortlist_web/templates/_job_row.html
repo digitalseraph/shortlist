@@ -1,12 +1,13 @@
 {% from "_macros.html" import score %}
+{% from "_icons.html" import icon %}
 {% set pay = row.comp_display | replace("—", "") %}
-<tr{% if not row.fits %} class="unfit"{% endif %}>
+<tr data-href="/p/{{ active.slug }}/job/{{ row.id }}"{% if not row.fits %} class="unfit"{% endif %}>
   <td class="select hide-sm"><input type="checkbox" class="job-select" name="job_ids" value="{{ row.id }}" aria-label="Select {{ row.title }} at {{ row.company }}"></td>
   <td class="score">{{ score(row.score, row.fits) }}</td>
   <td>
     <a class="job-title" href="/p/{{ active.slug }}/job/{{ row.id }}">{{ row.title }}</a>
     <div class="job-sub">
-      <span>{{ row.company }}</span>
+      <span class="job-company">{{ row.company }}</span>
       {% if row.location %}<span>{{ row.location }}</span>{% endif %}
       {% if pay %}<span class="show-sm">{{ pay }}</span>{% endif %}
       {% for f in row.flags %}<span class="flag flag-{{ f.kind }}">{{ f.label }}</span>{% endfor %}
@@ -17,7 +18,7 @@
   <td class="hide-sm muted posted">{% if row.posted_at %}<time datetime="{{ row.posted_at.isoformat() }}">{{ row.posted_at | ago }}</time>{% endif %}</td>
   <td><span class="badge status-{{ row.status }}">{{ row.status_display | capitalize }}</span></td>
   <td class="actions-cell hide-sm">
-    <button type="button" class="btn-quiet btn-small" hx-post="/p/{{ active.slug }}/tailor/{{ row.id }}" hx-disabled-elt="this" hx-target="#toast" hx-swap="innerHTML">Tailor resume</button>
-    <a href="{{ row.url }}" target="_blank" rel="noopener">Posting<span class="visually-hidden"> for {{ row.title }} (opens in a new tab)</span></a>
+    <button type="button" class="btn-ghost btn-small" hx-post="/p/{{ active.slug }}/tailor/{{ row.id }}" hx-disabled-elt="this" hx-target="#toast" hx-swap="innerHTML">{{ icon("wand-sparkles", 16) }}Tailor<span class="visually-hidden"> a resume for {{ row.title }}</span></button>
+    <a class="btn btn-ghost btn-small" href="{{ row.url }}" target="_blank" rel="noopener">{{ icon("external-link", 16) }}Posting<span class="visually-hidden"> for {{ row.title }} (opens in a new tab)</span></a>
   </td>
 </tr>

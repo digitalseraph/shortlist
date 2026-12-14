@@ -1,19 +1,25 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Logs - {{ active.display_name }} - Shortlist{% endblock %}
-{% block content %}
+{% block head %}
 <div class="page-head">
   <div>
     <h1>Logs</h1>
     <p class="lead">Every job search, scoring and tailoring run for {{ active.display_name }}, newest first. Open one to see each step.</p>
   </div>
 </div>
+{% endblock %}
+{% block content %}
 
 {% if not history %}
-<div class="empty-state table-wrap">
-  <p>No runs yet. Press Find new jobs on the <a href="/p/{{ active.slug }}/">Jobs</a> page to start one.</p>
+<div class="empty-state panel">
+  {{ icon("scroll-text", 40, "empty-icon") }}
+  <h2>No runs yet</h2>
+  <p>Each job search, scoring and tailoring run will be listed here.</p>
+  <div class="form-actions"><a class="btn btn-primary" href="/p/{{ active.slug }}/">Go to jobs</a></div>
 </div>
 {% else %}
-<ol class="log-list">
+<ol class="log-list panel">
   {% for run in history %}
   <li>
     <details{% if loop.first %} open{% endif %}>
