@@ -204,7 +204,7 @@ def test_use_this_one_switches_and_asks_for_a_rerank(client: TestClient) -> None
     prof = _two_resumes()
     r = client.post("/p/david/resume/use", data={"resume": "v2"})
     assert r.status_code == 200
-    assert "Re-rank" in r.text
+    assert "Score jobs" in r.text
     assert profiles.load("david").resume_path == prof.resume_path.parent / "resume.v2.md"
 
 
@@ -233,7 +233,7 @@ def test_save_as_copy_refuses_an_existing_name(client: TestClient) -> None:
 def test_delete_asks_for_confirmation_first(client: TestClient) -> None:
     prof = _two_resumes()
     r = client.get("/p/david/resume?resume=v2&delete=1")
-    assert "type v2 to confirm" in r.text
+    assert "Type v2 to confirm" in r.text
     r = client.post("/p/david/resume/delete", data={"resume": "v2", "confirm": "nope"})
     assert r.status_code == 400
     assert (prof.resume_path.parent / "resume.v2.md").exists()

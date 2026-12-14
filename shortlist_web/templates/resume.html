@@ -2,75 +2,128 @@
 {% block title %}Resume - {{ active.display_name }} - Shortlist{% endblock %}
 {% block content %}
 {% set base = "/p/" ~ active.slug ~ "/resume" %}
-<h1>Resume - {{ active.display_name }}</h1>
-{% if note %}<p class="dim">{{ note }}</p>{% endif %}
+{% set start_q = "?from=start" if from_start else "" %}
+<div class="page-head">
+  <div>
+    <h1>Resume</h1>
+    <p class="lead">Shortlist compares every job to the resume marked in use, and tailoring starts from it.</p>
+  </div>
+</div>
+{% if note %}<p class="toast tone-success" role="status">{{ note }}</p>{% endif %}
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 
-{% if resumes %}
-<h2>Your resumes</h2>
-<p class="dim small">Ranking and tailoring use the one marked in use. Fetching doesn't read a resume.</p>
-<table>
-  <thead><tr><th>Name</th><th>Status</th><th>Changed</th><th>Download</th><th></th></tr></thead>
-  <tbody>
-  {% for r in resumes %}
-  <tr>
-    <td>{% if r.name == resume %}<strong>{{ r.name }}</strong>{% else %}<a href="{{ base }}?resume={{ r.name }}">{{ r.name }}</a>{% endif %}</td>
-    <td>
-      {% if r.is_active %}<strong>In use</strong>{% else %}
-      <form method="post" action="{{ base }}/use">
-        <input type="hidden" name="resume" value="{{ r.name }}">
-        <button type="submit">Use this one</button>
-      </form>
-      {% endif %}
-    </td>
-    <td class="dim">{{ r.modified.strftime("%Y-%m-%d %H:%M") }}</td>
-    <td>
-      <a href="{{ base }}/export.pdf?resume={{ r.name }}" download>PDF</a>
-      <a href="{{ base }}/export.docx?resume={{ r.name }}" download>Word</a>
-    </td>
-    <td>{% if not r.is_active and r.name != "main" %}<a href="{{ base }}?resume={{ r.name }}&delete=1">Delete</a>{% endif %}</td>
-  </tr>
-  {% endfor %}
-  </tbody>
-</table>
-{% endif %}
+<div class="resume-layout">
+  <section class="resume-list" aria-labelledby="resumes-title">
+    <h2 id="resumes-title">Your resumes</h2>
+    {% if resumes %}
+    <ul>
+      {% for r in resumes %}
+      <li class="resume-item{% if r.name == resume %} is-open{% endif %}">
+        <div class="resume-item-head">
+          <a href="{{ base }}?resume={{ r.name }}"{% if r.name == resume %} aria-current="true"{% endif %}>{{ r.name }}</a>
+          {% if r.is_active %}<span class="badge status-applied">In use</span>{% endif %}
+        </div>
+        <p class="hint">Changed {{ r.modified.astimezone() | ago }}</p>
+        <div class="resume-item-actions">
+          {% if not r.is_active %}
+          <form method="post" action="{{ base }}/use">
+            <input type="hidden" name="resume" value="{{ r.name }}">
+            <button type="submit" class="btn-small">Use this one<span class="visually-hidden">: {{ r.name }}</span></button>
+          </form>
+          {% endif %}
+          <a href="{{ base }}/export.pdf?resume={{ r.name }}" download>PDF<span class="visually-hidden"> of {{ r.name }}</span></a>
+          <a href="{{ base }}/export.docx?resume={{ r.name }}" download>Word<span class="visually-hidden"> of {{ r.name }}</span></a>
+          {% if not r.is_active and r.name != "main" %}<a href="{{ base }}?resume={{ r.name }}&delete=1">Delete<span class="visually-hidden"> {{ r.name }}</span></a>{% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">None yet. Upload a file or paste your resume, then press Save.</p>
+    {% endif %}
+  </section>
 
-{% if confirm_delete and resume != "main" and resume != active.active_resume %}
-<form method="post" action="{{ base }}/delete">
-  <input type="hidden" name="resume" value="{{ resume }}">
-  <p>Delete the {{ resume }} resume? This can't be undone.</p>
-  <input name="confirm" placeholder="type {{ resume }} to confirm" required autocomplete="off">
-  <button type="submit" class="danger">Delete</button>
-  <a href="{{ base }}?resume={{ resume }}">Cancel</a>
-</form>
-{% endif %}
+  <section class="resume-editor" aria-labelledby="editor-title">
+    <h2 id="editor-title">Editing {{ resume }}{% if resume == active.active_resume %} <span class="badge status-applied">In use</span>{% endif %}</h2>
 
-<h2>Editing: {{ resume }}{% if resume == active.active_resume %} <span class="dim small">(in use)</span>{% endif %}</h2>
+    {% if confirm_delete and resume != "main" and resume != active.active_resume %}
+    <form method="post" action="{{ base }}/delete" class="danger-zone">
+      <input type="hidden" name="resume" value="{{ resume }}">
+      <p><strong>Delete the {{ resume }} resume?</strong> This can't be undone.</p>
+      <div class="field">
+        <label for="delete-confirm">Type {{ resume }} to confirm</label>
+        <input id="delete-confirm" name="confirm" required autocomplete="off">
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn-danger">Delete {{ resume }}</button>
+        <a class="btn-quiet" href="{{ base }}?resume={{ resume }}">Cancel</a>
+      </div>
+    </form>
+    {% endif %}
 
-<form method="post" action="{{ base }}/upload{% if from_start %}?from=start{% endif %}" enctype="multipart/form-data">
-  <input type="hidden" name="resume" value="{{ resume }}">
-  <input type="file" name="file" accept=".md,.txt,.pdf,.docx" required>
-  <label>into a new resume named <input name="new_name" size="12" placeholder="optional"></label>
-  <button type="submit">Upload</button>
-  <span class="dim small">Markdown, text, PDF or DOCX, up to 2 MB. Without a new name it goes
-  into {{ resume }}. Nothing is saved until you press Save below.</span>
-</form>
+    <form method="post" action="{{ base }}/upload{{ start_q }}" enctype="multipart/form-data" class="upload-row">
+      <input type="hidden" name="resume" value="{{ resume }}">
+      <div class="field">
+        <label for="upload-file">Upload a file</label>
+        <input type="file" id="upload-file" name="file" accept=".md,.txt,.pdf,.docx" required aria-describedby="upload-hint">
+      </div>
+      <div class="field">
+        <label for="upload-name">Into a new resume named (optional)</label>
+        <input id="upload-name" name="new_name" autocomplete="off" aria-describedby="upload-hint">
+      </div>
+      <button type="submit">Upload</button>
+      <p class="hint" id="upload-hint">PDF, Word, Markdown or text, up to 2 MB. Without a new name it goes into {{ resume }}. Nothing is saved until you check the text and press Save.</p>
+    </form>
 
-<form method="post" action="{{ base }}{% if from_start %}?from=start{% endif %}">
-  <input type="hidden" name="resume" value="{{ resume }}">
-  {% if from_start %}<input type="hidden" name="next" value="start">{% endif %}
-  <textarea name="text" rows="30" cols="100" spellcheck="false">{{ text }}</textarea>
-  <button type="submit" class="btn-primary">Save</button>
-  <label>or save as a new copy named <input name="new_name" size="12"></label>
-  <button type="submit" formaction="{{ base }}/copy">Save as new copy</button>
-  <span class="dim small">Names use a-z, 0-9 and -, up to 32 characters.</span>
-</form>
+    <form method="post" action="{{ base }}{{ start_q }}" id="resume-form">
+      <input type="hidden" name="resume" value="{{ resume }}">
+      {% if from_start %}<input type="hidden" name="next" value="start">{% endif %}
+      <div class="field field-wide">
+        <label for="resume-text">Resume text, in Markdown</label>
+        <textarea id="resume-text" name="text" rows="24" spellcheck="false" aria-describedby="resume-text-hint">{{ text }}</textarea>
+        <p class="hint" id="resume-text-hint">Start a heading with # and a bullet with -. Leave a blank line between sections.</p>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn-primary">Save</button>
+      </div>
+      <details class="save-copy">
+        <summary>Save as a new copy instead</summary>
+        <div class="inline-form">
+          <div class="field">
+            <label for="copy-name">New resume name</label>
+            <input id="copy-name" name="new_name" autocomplete="off" aria-describedby="copy-hint">
+            <p class="hint" id="copy-hint">Use a-z, 0-9 and dashes, up to 32 characters. {{ resume }} stays as it is.</p>
+          </div>
+          <button type="submit" id="copy-button" formaction="{{ base }}/copy">Save as new copy</button>
+        </div>
+      </details>
+    </form>
 
-<p>
-  Formatted copy of {{ resume }}:
-  <a href="{{ base }}/export.pdf?resume={{ resume }}" download>Download PDF</a>
-  <a href="{{ base }}/export.docx?resume={{ resume }}" download>Download Word</a>
-  <span class="dim small">Save first - downloads use the last saved version.</span>
-  {% if pdf_pages %}<br><span class="dim small">Last PDF export: {{ pdf_pages }} page{{ "s" if pdf_pages != 1 }}{% if pdf_pages > 1 %} - most resumes fit on one{% endif %}.</span>{% endif %}
-</p>
+    <div class="resume-downloads">
+      <h3>Formatted copy of {{ resume }}</h3>
+      <p>
+        <a class="btn btn-small" href="{{ base }}/export.pdf?resume={{ resume }}" download>Download PDF</a>
+        <a class="btn btn-small" href="{{ base }}/export.docx?resume={{ resume }}" download>Download Word</a>
+      </p>
+      <p class="hint">Downloads use the last saved version, so save first.{% if pdf_pages %} Last PDF export: {{ pdf_pages }} page{{ "s" if pdf_pages != 1 }}{% if pdf_pages > 1 %}, and most resumes fit on one{% endif %}.{% endif %}</p>
+    </div>
+  </section>
+</div>
+<script>
+  (() => {
+    const form = document.getElementById("resume-form");
+    const text = document.getElementById("resume-text");
+    // Enter in the copy name saves the copy, not the resume being edited.
+    document.getElementById("copy-name").addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      document.getElementById("copy-button").click();
+    });
+    // Warn before leaving with unsaved edits.
+    let dirty = false;
+    text.addEventListener("input", () => { dirty = true; });
+    form.addEventListener("submit", () => { dirty = false; });
+    window.addEventListener("beforeunload", (e) => { if (dirty) e.preventDefault(); });
+  })();
+</script>
 {% endblock %}

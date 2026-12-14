@@ -30,7 +30,11 @@ from shortlist_web.routes._shared import get_env, page_context, profile_dep, sav
 
 router = APIRouter()
 
-RERANK_NOTE = "Re-rank jobs so their scores reflect this resume."
+UPLOAD_NOTE = (
+    "We pulled this text out of your file. Check it, fix anything that looks jumbled, "
+    "then press Save."
+)
+RERANK_NOTE = "Press Score jobs on the Jobs page so scores reflect it."
 
 
 def _last_pdf_pages(profile: Profile, name: str) -> int | None:
@@ -142,7 +146,7 @@ def upload_resume(
     # The uploaded filename is never used to build a path.
     profile.original_resume_path.parent.mkdir(parents=True, exist_ok=True)
     profile.original_resume_path.write_bytes(data)
-    return _render(request, profile, name, text, note="Review the extracted text, then save.")
+    return _render(request, profile, name, text, note=UPLOAD_NOTE)
 
 
 _MEDIA_TYPES: dict[str, str] = {
@@ -194,9 +198,9 @@ def save_resume(
     if next:
         return saved_redirect(profile, next, f"/p/{profile.slug}/resume?resume={name}")
     note = (
-        "Saved. The next rank will re-embed."
+        "Saved. Scores update the next time you score jobs."
         if name == profile.active_resume
-        else "Saved. Ranking still uses the resume marked in use."
+        else "Saved. Scores still use the resume marked in use."
     )
     return _render(request, profile, name, text, note=note)
 
