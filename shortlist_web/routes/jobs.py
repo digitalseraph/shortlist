@@ -9,7 +9,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import yaml
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from starlette.responses import Response
 
@@ -73,13 +73,23 @@ def _sort_rows(rows: list[JobRow], sort: str, direction: str) -> list[JobRow]:
 _MAX_AGE_CHOICES = (7, 30, 90, 365, 0)  # 0 = "all"
 
 
+def _int_or(raw: str, default: int) -> int:
+    """A whole number from a query string, or `default` when blank or not a number."""
+    try:
+        return int(raw.strip())
+    except ValueError:
+        return default
+
+
 @router.get("/", response_class=HTMLResponse)
 def job_list(
     request: Request,
     profile: Profile = Depends(profile_dep),
     q: str | None = None,
-    min_score: int = 0,
-    max_age_days: int = DEFAULT_MAX_AGE,
+    # Strings, not ints: an empty "Lowest match" box sends min_score= and an
+    # int parameter would answer 422 instead of the list.
+    min_score_raw: str = Query("", alias="min_score"),
+    max_age_raw: str = Query("", alias="max_age_days"),
     remote_only: bool = False,
     show_unfit: bool = False,
     sort: str = "score",
@@ -89,6 +99,8 @@ def job_list(
         sort = "score"
     if dir not in ("asc", "desc"):
         dir = "desc"
+    min_score = max(0, min(_int_or(min_score_raw, 0), 100))
+    max_age_days = _int_or(max_age_raw, DEFAULT_MAX_AGE)
     if max_age_days not in _MAX_AGE_CHOICES:
         max_age_days = DEFAULT_MAX_AGE
     rows = list_job_rows(

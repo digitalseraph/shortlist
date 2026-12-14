@@ -63,3 +63,10 @@ def test_double_check_with_nothing_ticked_is_refused(client: TestClient) -> None
 def test_posted_age_reads_as_words(client: TestClient) -> None:
     page = client.get("/p/sam/").text
     assert ">2 days ago</time>" in page
+
+
+@pytest.mark.parametrize("query", ["min_score=&remote_only=true", "min_score=abc", "max_age_days="])
+def test_blank_or_bad_numbers_in_filters_are_ignored(client: TestClient, query: str) -> None:
+    """An empty "Lowest match" box sends min_score= ; that must not be a 422."""
+    r = client.get(f"/p/sam/?{query}", headers={"HX-Request": "true", "HX-Target": "job-tbody"})
+    assert r.status_code == 200
