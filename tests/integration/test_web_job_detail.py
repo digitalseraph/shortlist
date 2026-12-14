@@ -156,3 +156,11 @@ def test_file_route_serves_only_allowlisted_names(
 
 def test_file_route_404s_for_an_untailored_job(client: TestClient, jid: int) -> None:
     assert client.get(f"/p/sam/job/{jid}/file/resume.pdf").status_code == 404
+
+
+def test_back_link_keeps_the_filters_the_person_came_from(client: TestClient, jid: int) -> None:
+    ref = {"referer": "http://testserver/p/sam/?q=pacs&show_unfit=true"}
+    page = client.get(f"/p/sam/job/{jid}", headers=ref).text
+    assert 'href="/p/sam/?q=pacs&amp;show_unfit=true">Back to jobs' in page
+    other = {"referer": "https://evil.example/p/sam/?q=x"}
+    assert 'href="/p/sam/">Back to jobs' in client.get(f"/p/sam/job/{jid}", headers=other).text

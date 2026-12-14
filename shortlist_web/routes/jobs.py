@@ -6,6 +6,7 @@ import os
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import yaml
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
@@ -247,6 +248,7 @@ def _render_detail(
                 fits=prefs is None or passes(job, prefs),
                 pay=format_comp(job.comp_min, job.comp_max).replace("—", ""),
                 allowed_next=in_status_order(allowed_next(job.status)),
+                back_href=_back_to_jobs(request, profile),
                 error=error,
                 **_materials_context(request, profile, job_id),
                 **_study_context(profile, job_id),
@@ -254,6 +256,18 @@ def _render_detail(
         )
     )
     return HTMLResponse(html, status_code=code)
+
+
+def _back_to_jobs(request: Request, profile: Profile) -> str:
+    """The jobs list the person came from, filters and all, or the plain list.
+
+    Only this person's own list on this host is trusted from the Referer.
+    """
+    plain = f"/p/{profile.slug}/"
+    ref = urlsplit(request.headers.get("referer", ""))
+    if ref.netloc != request.url.netloc or ref.path != plain:
+        return plain
+    return f"{plain}?{ref.query}" if ref.query else plain
 
 
 @router.get("/job/{job_id}/materials", response_class=HTMLResponse)

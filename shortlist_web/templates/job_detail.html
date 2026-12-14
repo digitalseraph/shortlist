@@ -4,7 +4,7 @@
 {% block content %}
 {% set base = "/p/" ~ active.slug %}
 <div class="job-detail">
-  <a class="back-link" href="{{ base }}/">Back to jobs</a>
+  <a class="back-link" href="{{ back_href }}">Back to jobs</a>
   <div class="job-head">
     <div class="score-big"><span class="visually-hidden">Match score </span>{{ score(job.score, fits) }}</div>
     <div>
