@@ -3,15 +3,16 @@
 from __future__ import annotations
 
 import importlib.resources as _ir
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, cast
-from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 from starlette.responses import PlainTextResponse, RedirectResponse, Response
 
 from shortlist import profiles
+from shortlist_web import request_guard
 from shortlist_web.routes import (
     actions,
     applications,
@@ -29,25 +30,13 @@ from shortlist_web.routes import profiles as profiles_router
 # these bare paths is sent to the active profile's version instead of 404ing.
 _BARE_PATHS = ("/", "/applications", "/costs", "/settings", "/resume", "/logs", "/sources")
 
-_UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
+def create_app(extra_hosts: Iterable[str] = ()) -> FastAPI:
+    """Return a fresh FastAPI instance — call once per process (or test).
 
-def _is_cross_site(request: Request) -> bool:
-    """True when the request's Origin (or Referer) names a different host.
-
-    Browsers send Origin on every cross-site POST, so a page elsewhere can't
-    drive this app. A request with neither header (CLI, curl, tests) is not
-    from a browser page and is allowed. An opaque `Origin: null` has no host,
-    so it never matches.
+    `extra_hosts` are Host names to accept besides loopback and
+    $SHORTLIST_ALLOWED_HOSTS (`shortlist web --host` passes its own).
     """
-    source = request.headers.get("origin") or request.headers.get("referer")
-    if not source:
-        return False
-    return urlsplit(source).netloc.lower() != request.headers.get("host", "").lower()
-
-
-def create_app() -> FastAPI:
-    """Return a fresh FastAPI instance — call once per process (or test)."""
     app = FastAPI(title="Shortlist", docs_url=None, redoc_url=None)
 
     # In-memory task log; capped in routes/actions.py
@@ -65,13 +54,6 @@ def create_app() -> FastAPI:
     app.state.static_dir = static_dir
 
     app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
-
-    @app.middleware("http")
-    async def _refuse_cross_site(request: Request, call_next: Any) -> Response:
-        """Block state-changing requests that another site's page sent (CSRF)."""
-        if request.method in _UNSAFE_METHODS and _is_cross_site(request):
-            return PlainTextResponse("Refused: this request came from another site.", 403)
-        return cast(Response, await call_next(request))
 
     @app.middleware("http")
     async def _redirect_bare_paths(request: Request, call_next: Any) -> Response:
@@ -98,6 +80,24 @@ def create_app() -> FastAPI:
         if request.url.query:
             target = f"{target}?{request.url.query}"
         return RedirectResponse(target, status_code=307)
+
+    # Registered last so it runs first, before any redirect or route.
+    allowed = request_guard.allowed_hosts() | {h.lower().strip("[]") for h in extra_hosts}
+
+    @app.middleware("http")
+    async def _guard_requests(request: Request, call_next: Any) -> Response:
+        """Refuse unknown Host headers (DNS rebinding) and cross-site writes (CSRF)."""
+        if not request_guard.host_allowed(request, allowed):
+            return PlainTextResponse(
+                f"Refused: unknown host. Add it to {request_guard.ALLOWED_HOSTS_ENV} "
+                "to use Shortlist from another machine.",
+                400,
+            )
+        if request.method in request_guard.UNSAFE_METHODS and request_guard.is_cross_site(
+            request, allowed
+        ):
+            return PlainTextResponse("Refused: this request came from another site.", 403)
+        return cast(Response, await call_next(request))
 
     # profiles.router is unprefixed: it exists precisely for when there is no
     # active profile.

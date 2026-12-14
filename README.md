@@ -63,6 +63,7 @@ shortlist web                                  # launch browser UI at http://127
 shortlist web                        # default: 127.0.0.1:8765
 shortlist web --port 9000            # custom port
 shortlist web --host 0.0.0.0         # expose on LAN (single-user only — no auth)
+                                     # also set SHORTLIST_ALLOWED_HOSTS=<this machine's LAN name or IP>
 ```
 
 Every page is scoped to a person at `/p/<slug>/...`, with a header dropdown to switch and an
