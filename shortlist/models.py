@@ -23,6 +23,12 @@ JobStatus = Literal[
 ]
 
 
+# Appended to a job's location when its source is an employer the person
+# marked local (e.g. Workday lists "Kennestone Hospital", not a city);
+# the hard filter accepts it as an allowed location.
+LOCAL_EMPLOYER_TAG = "(local employer)"
+
+
 class RawJob(BaseModel):
     """Source-agnostic normalized job record before storage."""
 

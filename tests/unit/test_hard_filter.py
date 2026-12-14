@@ -67,6 +67,16 @@ def test_fails_when_not_remote_and_remote_only_pref():
     assert passes(_job(remote=False, location="Berlin"), _prefs()) is False
 
 
+def test_passes_when_the_source_marks_a_local_employer():
+    """Workday lists facilities ("Kennestone Hospital"), not cities; a site the
+    person marked local tags its jobs so they pass the location check."""
+    from shortlist.models import LOCAL_EMPLOYER_TAG
+
+    job = _job(remote=False, location=f"Kennestone Hospital {LOCAL_EMPLOYER_TAG}")
+    assert passes(job, _prefs()) is True
+    assert passes(_job(remote=False, location="Kennestone Hospital"), _prefs()) is False
+
+
 def test_passes_when_not_remote_but_location_in_allowlist():
     assert passes(_job(remote=False, location="Atlanta, GA"), _prefs()) is True
 

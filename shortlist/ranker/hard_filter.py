@@ -6,7 +6,8 @@ A job `passes` only if all of the following hold:
     unless the seniority list is empty.
   - No `exclude_keywords` appears (case-insensitive) in title or description.
   - Location is acceptable: `job.remote` and `prefs.remote_ok`, OR
-    `job.location` substring-matches one of `prefs.locations`.
+    `job.location` substring-matches one of `prefs.locations`, or carries
+    LOCAL_EMPLOYER_TAG (an employer the person marked as local).
   - Compensation: if `job.comp_max` is known, it must be >= `prefs.comp_floor_usd`.
     Unknown compensation passes (ATS often omits it).
 """
@@ -14,7 +15,7 @@ A job `passes` only if all of the following hold:
 from __future__ import annotations
 
 from shortlist.config import Prefs
-from shortlist.models import Job
+from shortlist.models import LOCAL_EMPLOYER_TAG, Job
 
 
 def _ci_any(needles: list[str], haystack: str) -> bool:
@@ -42,7 +43,8 @@ def passes(job: Job, prefs: Prefs) -> bool:
         return False
 
     location_ok = (job.remote and prefs.remote_ok) or (
-        job.location is not None and _ci_any(prefs.locations, job.location)
+        job.location is not None
+        and (_ci_any(prefs.locations, job.location) or LOCAL_EMPLOYER_TAG in job.location)
     )
     if not location_ok:
         return False

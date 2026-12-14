@@ -41,7 +41,7 @@ from tenacity import (
     wait_exponential_jitter,
 )
 
-from shortlist.models import RawJob
+from shortlist.models import LOCAL_EMPLOYER_TAG, RawJob
 from shortlist.sources._comp import parse_comp_from_text
 from shortlist.sources.base import Source
 
@@ -66,17 +66,22 @@ class WorkdaySite:
     tenant: str
     site: str
     company: str
+    local: bool = False  # jobs here count as in the person's area
 
 
 def parse_site(line: str) -> WorkdaySite:
-    """Parse a config line like `[Company Name | ]https://t.wd1.myworkdayjobs.com/[en-US/]site`.
+    """Parse `[Company Name | ]https://t.wd1.myworkdayjobs.com/[en-US/]site[ | local]`.
+
+    `| local` marks an employer in the person's area: its postings name
+    facilities, not cities, so they're tagged to pass the location filter.
 
     Raises ValueError when the URL is not a Workday career site.
     """
-    company = ""
-    url = line.strip()
-    if "|" in url:
-        company, url = (part.strip() for part in url.split("|", 1))
+    parts = [part.strip() for part in line.split("|")]
+    local = len(parts) == 3 and parts[2].lower() == "local"
+    if len(parts) > 3 or (len(parts) == 3 and not local):
+        raise ValueError(f"expected 'Name | URL | local', got {line!r}")
+    company, url = (parts[0], parts[1]) if len(parts) > 1 else ("", parts[0])
     if "://" not in url:
         url = f"https://{url}"
     parsed = urlparse(url)
@@ -93,6 +98,7 @@ def parse_site(line: str) -> WorkdaySite:
         tenant=tenant,
         site=segments[0],
         company=company or tenant.replace("-", " ").title(),
+        local=local,
     )
 
 
@@ -159,7 +165,7 @@ def _normalize(
         title=title,
         url=HttpUrl(info.get("externalUrl") or f"https://{site.host}/{site.site}{path}"),
         posted_at=posted_at,
-        location=location or None,
+        location=(f"{location} {LOCAL_EMPLOYER_TAG}".strip() if site.local else location) or None,
         remote=_is_remote(remote_type=info.get("remoteType") or "", location=location, title=title),
         comp_min=comp_min,
         comp_max=comp_max,

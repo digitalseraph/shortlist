@@ -128,3 +128,25 @@ def test_rate_limit_waits_for_retry_after() -> None:
 
 def test_other_errors_back_off_briefly() -> None:
     assert 0 < _retry_wait(_state_after(_status_error(503))) <= 8
+
+
+def test_parse_site_reads_a_local_marker() -> None:
+    url = "https://wellstar.wd1.myworkdayjobs.com/wellstarcareers"
+    site = parse_site(f"Wellstar | {url} | local")
+    assert (site.company, site.site, site.local) == ("Wellstar", "wellstarcareers", True)
+    assert parse_site(f"Wellstar | {url} | LOCAL").local is True
+    assert parse_site(f"Wellstar | {url}").local is False
+    with pytest.raises(ValueError, match="local"):
+        parse_site(f"Wellstar | {url} | nearby")
+
+
+def test_local_site_tags_job_locations() -> None:
+    from shortlist.models import LOCAL_EMPLOYER_TAG
+    from shortlist.sources.ats.workday import _normalize
+
+    site = parse_site("Wellstar | https://wellstar.wd1.myworkdayjobs.com/wellstarcareers | local")
+    posting = {"externalPath": "/job/Kennestone/RIS-Analyst_JR-1", "title": "RIS Analyst"}
+    info = {"location": "Kennestone Hospital", "jobReqId": "JR-1"}
+    now = datetime(2026, 12, 13, tzinfo=UTC)
+    raw = _normalize(site, posting, info, now=now)
+    assert raw.location == f"Kennestone Hospital {LOCAL_EMPLOYER_TAG}"

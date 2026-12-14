@@ -59,7 +59,9 @@ CATALOG: tuple[SourceInfo, ...] = (
                 "workday_sites",
                 "Career sites",
                 "One careers URL per line, e.g. https://wellstar.wd1.myworkdayjobs.com/"
-                "wellstarcareers. Optionally prefix a name: Wellstar | <url>",
+                "wellstarcareers. Optionally prefix a name and add | local for an "
+                "employer in your area, whose jobs list hospitals rather than cities: "
+                "Wellstar | <url> | local",
             ),
             Setting(
                 "workday_queries",
