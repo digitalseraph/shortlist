@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% from "_steps.html" import step_item %}
+{% block title %}Getting started - {{ active.display_name }} - Shortlist{% endblock %}
+{% block content %}
+{% set base = "/p/" ~ active.slug %}
+<div class="page-head">
+  <div>
+    <h1>Getting started, {{ active.display_name }}</h1>
+    <p class="lead">Six steps. Most people finish in about 15 minutes, plus waiting for the first search.</p>
+  </div>
+</div>
+
+<div id="checklist"
+     hx-get="{{ base }}/start" hx-select="#checklist" hx-target="this" hx-swap="outerHTML"
+     hx-trigger="run-finished from:body, run-started from:body delay:1s{% if setup.running %}, every 3s{% endif %}">
+  {% if setup.complete %}
+  <div class="next-step">
+    <div>
+      <h2>You're set up</h2>
+      <p>New jobs will appear on your Jobs page.</p>
+    </div>
+    <div class="form-actions"><a class="btn btn-primary" href="{{ base }}/">Go to jobs</a></div>
+  </div>
+  {% else %}
+  <div class="progress-line">
+    <span id="progress-label">{{ setup.done }} of {{ setup.required }} done</span>
+    <progress value="{{ setup.done }}" max="{{ setup.required }}" aria-labelledby="progress-label"></progress>
+  </div>
+  {% endif %}
+
+  <h2 class="visually-hidden">Steps</h2>
+  <ol class="steps steps-box">
+    {% for step in setup.required_steps %}{{ step_item(step, setup.next_step) }}{% endfor %}
+  </ol>
+
+  <h2>When you're ready</h2>
+  <ul class="steps steps-box">
+    {% for step in setup.optional_steps %}{{ step_item(step, none) }}{% endfor %}
+  </ul>
+</div>
+
+<div class="steps-footer">
+  {% if setup.dismissed %}
+  <p>This checklist is hidden from the sidebar and the Jobs page.</p>
+  <form method="post" action="{{ base }}/start/restore"><button type="submit" class="btn-quiet">Show it again</button></form>
+  {% elif not setup.complete %}
+  <form method="post" action="{{ base }}/start/dismiss"><button type="submit" class="btn-quiet">Hide this checklist</button></form>
+  <p>You can open it again from Getting started in the sidebar.</p>
+  {% endif %}
+</div>
+{% endblock %}

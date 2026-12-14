@@ -10,7 +10,11 @@
 {% if note %}<p class="dim">{{ note }}</p>{% endif %}
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
 
-<form method="post" action="/p/{{ active.slug }}/sources">
+{% if from_start %}
+<p class="step-note"><strong>Where most people start:</strong> hospitals and clinics use Workday or iCIMS career sites. Schools use AppliTrack districts. For anything else, try LinkedIn or Indeed searches.</p>
+{% endif %}
+<form method="post" action="/p/{{ active.slug }}/sources{% if from_start %}?from=start{% endif %}">
+  {% if from_start %}<input type="hidden" name="next" value="start">{% endif %}
   {% for card in cards %}
   {% set info = card.info %}
   <fieldset class="source-card{% if not info.built %} dim{% endif %}">

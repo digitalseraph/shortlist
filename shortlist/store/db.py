@@ -227,6 +227,35 @@ def purge_untailored(path: Path) -> int:
     return int(before) - int(after)
 
 
+# ---------------------------------------------------------------------------
+# Counts for the getting-started checklist: one query each
+# ---------------------------------------------------------------------------
+
+
+def _count(path: Path, sql: str, params: tuple[object, ...] = ()) -> int:
+    with connect(path) as conn:
+        return int(conn.execute(sql, params).fetchone()[0])
+
+
+def count_jobs(path: Path) -> int:
+    return _count(path, "SELECT COUNT(*) FROM jobs")
+
+
+def count_scored(path: Path) -> int:
+    return _count(path, "SELECT COUNT(*) FROM jobs WHERE score IS NOT NULL")
+
+
+def count_tailored(path: Path) -> int:
+    return _count(path, "SELECT COUNT(*) FROM tailor_outputs")
+
+
+def count_in_status(path: Path, statuses: tuple[str, ...]) -> int:
+    if not statuses:
+        return 0
+    marks = ",".join("?" * len(statuses))
+    return _count(path, f"SELECT COUNT(*) FROM jobs WHERE status IN ({marks})", statuses)
+
+
 def update_score(
     path: Path,
     job_id: int,

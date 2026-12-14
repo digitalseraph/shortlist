@@ -1,0 +1,39 @@
+{# Checklist pieces shared by the Getting started page and the Jobs card. #}
+
+{% macro step_action(step, primary=false) -%}
+{%- set cls = "btn-primary" if primary else "" -%}
+{%- if step.state == "locked" -%}
+<button type="button" disabled{% if cls %} class="{{ cls }}"{% endif %}>{{ step.action_label }}</button>
+{%- elif step.state == "running" -%}
+<button type="button" disabled>{{ step.action_label }}</button>
+{%- elif step.method == "post" -%}
+<button type="button"{% if cls %} class="{{ cls }}"{% endif %} hx-post="{{ step.href }}" hx-disabled-elt="this" hx-target="#toast" hx-swap="innerHTML">{{ step.action_label }}</button>
+{%- else -%}
+<a class="btn {{ cls }}" href="{{ step.href }}">{{ step.action_label }}</a>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro state_text(step) -%}
+{%- if step.state == "done" %}Done{% elif step.state == "attention" %}Needs attention{% elif step.state == "running" %}Running{% elif step.state == "locked" %}Locked{% else %}Not started{% endif -%}
+{%- endmacro %}
+
+{% macro step_item(step, next_step) %}
+{% set is_next = next_step is not none and next_step.key == step.key %}
+<li class="step is-{{ step.state }}{% if is_next %} is-next{% endif %}">
+  <span class="step-mark" aria-hidden="true">
+    {%- if step.state == "done" %}&#10003;{% elif step.state == "attention" %}!{% elif step.state == "running" %}<span class="spinner"></span>{% elif step.number %}{{ step.number }}{% endif -%}
+  </span>
+  <div class="step-body">
+    <h3>{{ step.title }}<span class="visually-hidden">: {{ state_text(step) }}</span></h3>
+    {% if not step.done %}<p class="why muted">{{ step.why }}</p>{% endif %}
+    {% if step.detail %}<p class="detail">{{ step.detail }}</p>{% endif %}
+    <div class="step-action">
+      {% if step.done %}
+        {% if step.method == "get" %}<a class="btn-quiet" href="{{ step.href }}">Change<span class="visually-hidden">: {{ step.title }}</span></a>{% endif %}
+      {% else %}
+        {{ step_action(step, primary=is_next) }}
+      {% endif %}
+    </div>
+  </div>
+</li>
+{% endmacro %}

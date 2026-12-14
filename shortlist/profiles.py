@@ -14,13 +14,14 @@ from __future__ import annotations
 import os
 import re
 import shutil
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
 import yaml
 
 from shortlist import paths
-from shortlist.config import DEFAULT_PREFS_YAML
+from shortlist.config import DEFAULT_PREFS_YAML, Prefs
 from shortlist.resumes import MAIN, active_name, resume_file
 from shortlist.store.db import migrate
 
@@ -54,6 +55,8 @@ class Profile:
     output_dir: Path
     # Which saved resume `resume_path` points at; see shortlist.resumes.
     active_resume: str = MAIN
+    # Set when the person hid their getting-started checklist.
+    getting_started_dismissed: bool = False
 
 
 def validate_slug(slug: str) -> str:
@@ -74,7 +77,9 @@ def profile_dirs(slug: str) -> tuple[Path, Path]:
     )
 
 
-def _build(slug: str, display_name: str, active_resume: object = None) -> Profile:
+def _build(
+    slug: str, display_name: str, active_resume: object = None, dismissed: bool = False
+) -> Profile:
     config_root, data_root = profile_dirs(slug)
     active = active_name(data_root, active_resume)
     return Profile(
@@ -86,11 +91,31 @@ def _build(slug: str, display_name: str, active_resume: object = None) -> Profil
         original_resume_path=data_root / "resume.original",
         output_dir=data_root / "output",
         active_resume=active,
+        getting_started_dismissed=dismissed,
     )
 
 
-def create(slug: str, display_name: str) -> Profile:
+def seed_prefs(overrides: Mapping[str, object] | None = None) -> str:
+    """The prefs.yaml a new person starts with: the seed, with `overrides` merged in.
+
+    Validated before anything is written, so a bad override (an unknown
+    place, say) raises pydantic's ValidationError and leaves no trace.
+    """
+    if not overrides:
+        return DEFAULT_PREFS_YAML
+    data = {**yaml.safe_load(DEFAULT_PREFS_YAML), **overrides}
+    prefs = Prefs.model_validate(data)
+    header = "# Shortlist preferences. Edit these to taste.\n"
+    return header + yaml.safe_dump(prefs.model_dump(), sort_keys=False, allow_unicode=True)
+
+
+def create(
+    slug: str, display_name: str, *, prefs_overrides: Mapping[str, object] | None = None
+) -> Profile:
     """Create both directories, seed prefs.yaml, migrate a fresh database, write profile.yaml.
+
+    `prefs_overrides` (the Add a person form's titles, place and pay floor)
+    replace seed values; they are validated before anything touches disk.
 
     `profile.yaml` is written last: `list_profiles()`/`load()` key the
     registry on its presence, so writing it first would list (and block
@@ -100,11 +125,12 @@ def create(slug: str, display_name: str) -> Profile:
     config_root, data_root = profile_dirs(slug)
     if (data_root / "profile.yaml").exists():
         raise DuplicateProfileError(f"profile {slug!r} already exists")
+    prefs_text = seed_prefs(prefs_overrides)
     config_root.mkdir(parents=True, exist_ok=True)
     data_root.mkdir(parents=True, exist_ok=True)
     (data_root / "output").mkdir(exist_ok=True)
     prof = _build(slug, display_name)
-    prof.prefs_path.write_text(DEFAULT_PREFS_YAML)
+    prof.prefs_path.write_text(prefs_text)
     migrate(prof.db_path)
     (data_root / "profile.yaml").write_text(
         yaml.safe_dump({"display_name": display_name}, sort_keys=False)
@@ -132,10 +158,41 @@ def load(slug: str) -> Profile:
     elif not isinstance(data, dict):
         raise ProfileNotFoundError(f"profile {slug!r} has a malformed profile.yaml")
     config_root.mkdir(parents=True, exist_ok=True)
-    prof = _build(slug, str(data.get("display_name", slug)), data.get("active_resume"))
+    prof = _build(
+        slug,
+        str(data.get("display_name", slug)),
+        data.get("active_resume"),
+        data.get("getting_started_dismissed") is True,
+    )
     if not prof.prefs_path.exists():
         prof.prefs_path.write_text(DEFAULT_PREFS_YAML)
     return prof
+
+
+def update_meta(profile: Profile, changes: Mapping[str, object | None]) -> None:
+    """Set keys in the person's profile.yaml (None removes one), keeping the rest.
+
+    Writes a temp file and swaps it in, so a failed write never leaves a
+    half-written profile.yaml behind.
+    """
+    meta_path = profile.db_path.parent / "profile.yaml"
+    try:
+        meta = yaml.safe_load(meta_path.read_text()) if meta_path.exists() else None
+    except yaml.YAMLError as exc:
+        raise ProfileError(f"can't read {meta_path}; fix its YAML first: {exc}") from exc
+    meta = dict(meta) if isinstance(meta, dict) else {}
+    for key, value in changes.items():
+        if value is None:
+            meta.pop(key, None)
+        else:
+            meta[key] = value
+    tmp = meta_path.with_name(f".{meta_path.name}.tmp")
+    tmp.write_text(yaml.safe_dump(meta, sort_keys=False, allow_unicode=True))
+    try:
+        tmp.replace(meta_path)
+    except OSError:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def list_profiles() -> list[Profile]:

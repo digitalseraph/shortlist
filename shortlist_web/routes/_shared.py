@@ -8,11 +8,11 @@ from pathlib import Path
 import nh3
 import yaml
 from fastapi import HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from jinja2 import Environment, FileSystemLoader
 from markupsafe import Markup
 
-from shortlist import profiles, state
+from shortlist import onboarding, paths, profiles, state
 from shortlist.profiles import Profile
 from shortlist.store.db import transition_status, update_application
 from shortlist_web import activity
@@ -128,19 +128,37 @@ def page_context(request: Request, profile: Profile, **extra: object) -> dict[st
     view, not after a server restart.
     """
     suffix = switch_suffix(request, profile)
+    section = section_for(suffix)
+    setup = onboarding.progress(profile, paths.config_path())
+    from_start = request.query_params.get("from") == "start"
+    step_key = _STEP_FOR_SECTION.get(section)
     return {
         "request": request,
         "active": profile,
         "all_profiles": profiles.list_profiles(),
         "switch_suffix": suffix,
-        "section": section_for(suffix),
+        "section": section,
         "activity": activity.build(request.app, profile),
+        "setup": setup,
+        "from_start": from_start,
+        "step": setup.step(step_key) if from_start and step_key else None,
         **extra,
     }
 
 
 # Which sidebar link a path belongs to; a job's detail page is part of Jobs.
 _SECTIONS = {"": "jobs", "job": "jobs"}
+# The checklist step each guided page (?from=start) helps with.
+_STEP_FOR_SECTION = {"resume": "resume", "settings": "prefs", "sources": "sources"}
+# Where a save may send the person afterwards. Never a free-form URL.
+_NEXT_PAGES = {"start": "/start"}
+
+
+def saved_redirect(profile: Profile, next_page: object, default: str) -> RedirectResponse:
+    """Post/redirect/get after a save: to an allowlisted `next` page, else `default`."""
+    suffix = _NEXT_PAGES.get(next_page) if isinstance(next_page, str) else None
+    target = f"/p/{profile.slug}{suffix}" if suffix else default
+    return RedirectResponse(target, status_code=303)
 
 
 def section_for(suffix: str) -> str:

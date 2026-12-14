@@ -529,6 +529,7 @@ progress::-moz-progress-bar { background: var(--action); }
   border-radius: var(--radius);
 }
 .step-banner p { margin: 0; }
+.step-note { max-width: 46rem; padding: var(--space-3) var(--space-4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 
 /* Job detail */
 .job-detail { max-width: 52rem; }
