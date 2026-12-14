@@ -13,6 +13,8 @@ from __future__ import annotations
 import importlib.resources as _ir
 import os
 import shutil
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -60,7 +62,7 @@ from shortlist.store.db import (
     transition_status,
     update_application,
 )
-from shortlist.store.runs import recorded_run
+from shortlist.store.runs import RunCancelled, recorded_run
 from shortlist.study import run_study
 from shortlist.tracker.state import InvalidStatusTransitionError
 
@@ -313,6 +315,16 @@ def _build_sources(prefs: Prefs) -> list[Source]:
     return [s for s in sources if s.name not in prefs.disabled_sources]
 
 
+@contextmanager
+def _stoppable() -> Iterator[None]:
+    """Exit with the run's summary when Stop is pressed in the web app."""
+    try:
+        yield
+    except RunCancelled as exc:
+        console.print(f"Stopped. {exc}".strip(), markup=False)
+        raise typer.Exit(code=1) from None
+
+
 @app.command("fetch")
 def fetch(
     profile: str | None = typer.Option(None, "--profile", "-p", help="Which person."),
@@ -330,13 +342,20 @@ def fetch(
     db = prof.db_path
 
     total = 0
-    with recorded_run(db, "fetch") as rec:
+    with _stoppable(), recorded_run(db, "fetch") as rec:
 
         def say(message: str, style: str = "") -> None:
             rec(message)
             console.print(message, style=style, markup=False)
 
-        for src in _build_sources(prefs):
+        sources = _build_sources(prefs)
+
+        def stopped(done: int) -> str:
+            return f"Searched {done} of {len(sources)} sources. {total} jobs saved."
+
+        for i, src in enumerate(sources):
+            # Stop can be pressed in the web app while this runs.
+            rec.check_cancel(stopped(i), force=True)
             if store_db.is_source_in_cooldown(db, src.name):
                 say(f"{src.name} in cooldown, skipping", "dim")
                 continue
@@ -346,9 +365,12 @@ def fetch(
                 for raw in src.fetch(since=store_db.source_last_fetched(db, src.name)):
                     store_db.upsert_job(db, raw)
                     n += 1
-                total += n
+                    total += 1
+                    rec.check_cancel(stopped(i))
                 store_db.mark_source_fetched(db, src.name, datetime.now(UTC))
                 say(f"{src.name}: +{n} jobs")
+            except RunCancelled:
+                raise
             except (
                 IndeedBanDetectedError,
                 LinkedInBanDetectedError,
@@ -420,7 +442,7 @@ def rank(
             )
 
     embedder = EmbeddingService(model_name=cfg.ranker.embedding_model)
-    with recorded_run(prof.db_path, "rank") as rec:
+    with _stoppable(), recorded_run(prof.db_path, "rank") as rec:
         summary = run_pipeline(
             prof.db_path,
             prefs=prefs,
@@ -429,6 +451,7 @@ def rank(
             reranker=reranker,
             top_k=top_k,
             progress=rec,
+            check_cancel=rec.check_cancel,
         )
         rec.summary = (
             f"ranked: filtered={summary.filtered}, cosine_top_k={summary.cosine_top_k}, "
@@ -475,9 +498,11 @@ def tailor_cmd(
         pdf_template=cfg.paths.pdf_template,
         cover_paragraphs=cover_paragraphs,
     )
-    with recorded_run(prof.db_path, "tailor") as rec:
+    with _stoppable(), recorded_run(prof.db_path, "tailor") as rec:
         rec(f"tailor: job {job_id}")
-        out = orch.tailor(job_id=job_id, resume_path=resume, prefs=prefs)
+        out = orch.tailor(
+            job_id=job_id, resume_path=resume, prefs=prefs, check_cancel=rec.check_cancel
+        )
         rec.summary = (
             f"wrote {out.output_dir} (${out.cost_usd:.4f}, {out.tokens_in + out.tokens_out} tok)"
         )

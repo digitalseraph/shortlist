@@ -35,6 +35,7 @@ from shortlist.ranker.llm_rerank import (
     RerankResult,
 )
 from shortlist.store import db as store_db
+from shortlist.store.runs import CancelCheck, never_cancelled
 
 ProgressFn = Callable[[str], None]
 
@@ -98,8 +99,13 @@ def run_pipeline(
     reranker: LLMReranker | None,
     top_k: int = 30,
     progress: ProgressFn | None = None,
+    check_cancel: CancelCheck = never_cancelled,
 ) -> PipelineSummary:
-    """Cosine-score every job, optionally LLM-rerank the top-K survivors."""
+    """Cosine-score every job, optionally LLM-rerank the top-K survivors.
+
+    `check_cancel` runs between embeddings (each one is saved as it is made)
+    and before the paid rerank.
+    """
     on = progress or _noop
     all_jobs = store_db.list_jobs(db_path)
     if not all_jobs:
@@ -116,6 +122,7 @@ def run_pipeline(
     if needs_embed:
         on(f"rank: embedding {len(needs_embed)} new jobs (this can take a while)")
         for i, job in enumerate(needs_embed, 1):
+            check_cancel(f"Embedded {i - 1} of {len(needs_embed)} new jobs.")
             text = f"{job.title}\n\n{job.description_md or ''}"
             store_db.upsert_embedding(db_path, job.id, embedder.encode(text))
             if i % 50 == 0 or i == len(needs_embed):
@@ -156,6 +163,7 @@ def run_pipeline(
     tokens_in = 0
     tokens_out = 0
     if reranker is not None and top_jobs:
+        check_cancel(f"Scored {len(all_jobs)} jobs. Skipped the AI double-check.", force=True)
         on(f"rank: LLM rerank top {len(top_jobs)} via Claude Haiku…")
         req = RerankRequest(
             resume=resume_path.read_text(),
@@ -230,8 +238,12 @@ def rerank_jobs(
     resume_path: Path,
     reranker: LLMReranker,
     progress: ProgressFn | None = None,
+    check_cancel: CancelCheck = never_cancelled,
 ) -> RerankSummary:
-    """Run LLM rerank on a specific list of job IDs and persist the new scores."""
+    """Run LLM rerank on a specific list of job IDs and persist the new scores.
+
+    All jobs go in one API call, so `check_cancel` runs once, just before it.
+    """
     on = progress or _noop
     if not job_ids:
         return RerankSummary(0, 0, 0.0, 0, 0)
@@ -244,6 +256,7 @@ def rerank_jobs(
         return RerankSummary(len(job_ids), 0, 0.0, 0, 0)
     on(f"rerank: sending {len(targets)} job(s) to Claude Haiku…")
 
+    check_cancel("Stopped before sending anything.", force=True)
     req = RerankRequest(
         resume=resume_path.read_text(),
         prefs_summary=_prefs_summary(prefs),

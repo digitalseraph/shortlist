@@ -22,14 +22,14 @@ def db_path(tmp_path: Path) -> Path:
 
 def test_migrate_from_zero_to_latest(db_path: Path):
     migrate(db_path)
-    assert current_version(db_path) == 5
+    assert current_version(db_path) == 6
 
 
 def test_migrate_is_idempotent(db_path: Path):
     migrate(db_path)
     migrate(db_path)
     migrate(db_path)
-    assert current_version(db_path) == 5
+    assert current_version(db_path) == 6
 
 
 def test_migrate_creates_jobs_table(db_path: Path):
@@ -147,7 +147,7 @@ def test_update_score(db_path):
 
 def test_migrate_to_v2_creates_embeddings_tables(db_path: Path):
     migrate(db_path)
-    assert current_version(db_path) == 5
+    assert current_version(db_path) == 6
     with connect(db_path) as conn:
         names = {
             r[0]
@@ -233,7 +233,7 @@ def test_cosine_top_k_falls_back_to_full_scan_above_knn_limit(db_path: Path):
 
 def test_migrate_to_v3_creates_applications_and_contacts(db_path: Path):
     migrate(db_path)
-    assert current_version(db_path) == 5
+    assert current_version(db_path) == 6
     with connect(db_path) as conn:
         names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert "applications" in names

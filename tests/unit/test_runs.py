@@ -151,3 +151,77 @@ def test_active_counts_a_recent_log_line_as_a_sign_of_life(db: Path) -> None:
     _backdate(db, run_id, hours=3)
     runs.log(db, run_id, "still going")
     assert runs.active(db, "fetch") is not None
+
+
+# --- stopping a run -----------------------------------------------------------
+
+
+def test_a_running_run_can_be_asked_to_stop(db: Path) -> None:
+    run_id = runs.start(db, "fetch")
+    assert runs.cancel_requested(db, run_id) is False
+
+    assert runs.request_cancel(db, run_id) is True
+    assert runs.cancel_requested(db, run_id) is True
+    assert runs.get(db, run_id) == runs.list_runs(db)[0]
+    assert runs.list_runs(db)[0].cancel_requested is True
+
+
+def test_a_finished_or_unknown_run_cannot_be_asked_to_stop(db: Path) -> None:
+    run_id = runs.start(db, "fetch")
+    runs.finish(db, run_id, "ok", "fetched 0 jobs")
+
+    assert runs.request_cancel(db, run_id) is False
+    assert runs.cancel_requested(db, run_id) is False
+    assert runs.request_cancel(db, 999) is False
+    assert runs.get(db, 999) is None
+
+
+def test_check_cancel_ends_the_run_as_cancelled_and_keeps_its_lines(db: Path) -> None:
+    with pytest.raises(runs.RunCancelled), runs.recorded_run(db, "fetch") as rec:
+        rec("fetch[hn]: +2 jobs")
+        rec.check_cancel("not yet", force=True)  # nothing asked: carries on
+        runs.request_cancel(db, rec.run_id)
+        rec.check_cancel("Searched 1 of 3 sources. 2 jobs saved.", force=True)
+        raise AssertionError("check_cancel should have stopped the run")
+
+    [run] = runs.list_runs(db)
+    assert (run.status, run.summary) == ("cancelled", "Searched 1 of 3 sources. 2 jobs saved.")
+    assert run.finished_at is not None
+    assert [line.message for line in runs.lines(db, run.id)] == ["fetch[hn]: +2 jobs"]
+
+
+def test_check_cancel_reads_the_database_at_most_once_a_second(
+    db: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = [100.0]
+    monkeypatch.setattr(runs.time, "monotonic", lambda: clock[0])
+    reads: list[int] = []
+    real = runs.cancel_requested
+    monkeypatch.setattr(
+        runs, "cancel_requested", lambda path, run_id: reads.append(run_id) or real(path, run_id)
+    )
+    with runs.recorded_run(db, "fetch") as rec:
+        for _ in range(5):
+            rec.check_cancel()
+        clock[0] += 1.0
+        rec.check_cancel()
+        rec.check_cancel(force=True)
+
+    assert len(reads) == 3  # first call, one after a second, one forced
+
+
+def test_ctrl_c_ends_the_run_as_cancelled(db: Path) -> None:
+    with pytest.raises(KeyboardInterrupt), runs.recorded_run(db, "rank") as rec:
+        rec.summary = "embedded 10 jobs"
+        raise KeyboardInterrupt
+
+    [run] = runs.list_runs(db)
+    assert (run.status, run.summary) == ("cancelled", "embedded 10 jobs")
+
+
+def test_ctrl_c_without_a_summary_says_how_it_stopped(db: Path) -> None:
+    with pytest.raises(KeyboardInterrupt), runs.recorded_run(db, "fetch"):
+        raise KeyboardInterrupt
+
+    [run] = runs.list_runs(db)
+    assert (run.status, run.summary) == ("cancelled", "Stopped with Ctrl+C.")

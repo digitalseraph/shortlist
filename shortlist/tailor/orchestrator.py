@@ -11,6 +11,7 @@ from typing import Any
 
 from shortlist.config import Prefs
 from shortlist.store import db as store_db
+from shortlist.store.runs import CancelCheck, never_cancelled
 from shortlist.tailor.pdf import PandocMissingError, render_md_to_pdf
 from shortlist.tailor.sonnet import SonnetTailorClient, TailorRequest
 
@@ -64,7 +65,10 @@ class TailorOrchestrator:
         job_id: int,
         resume_path: Path,
         prefs: Prefs,
+        check_cancel: CancelCheck = never_cancelled,
     ) -> TailorOutput:
+        """Write the tailored files. `check_cancel` runs before the API call and
+        again before anything is written; a call under way finishes first."""
         jobs = [j for j in store_db.list_jobs(self._db) if j.id == job_id]
         if not jobs:
             raise ValueError(f"job {job_id} not found")
@@ -78,7 +82,9 @@ class TailorOrchestrator:
             job_description=job.description_md or "",
             cover_paragraphs=self._cover_paragraphs,
         )
+        check_cancel("Stopped before writing anything.", force=True)
         result = self._client.tailor(req)
+        check_cancel("Stopped before saving the tailored resume.", force=True)
 
         out_dir = self._root / f"{_slug(job.company)}-{_slug(job.title)}-{job.id}"
         out_dir.mkdir(parents=True, exist_ok=True)

@@ -28,6 +28,12 @@ DONE = {
     "rerank": "Finished the AI double-check",
     "tailor": "Finished the tailored resume",
 }
+STOPPED = {
+    "fetch": "Stopped finding new jobs",
+    "rank": "Stopped scoring jobs",
+    "rerank": "Stopped the AI double-check",
+    "tailor": "Stopped the tailored resume",
+}
 LAST = {
     "fetch": "Last job search",
     "rank": "Last scoring",
@@ -42,11 +48,13 @@ _RECENT = 5
 
 @dataclass(frozen=True)
 class Activity:
-    # "" (nothing to show), "running", "idle", "done" or "error".
+    # "" (nothing to show), "running", "idle", "done", "stopped" or "error".
     state: str = ""
     message: str = ""
     lines: tuple[str, ...] = ()
     link: tuple[str, str] | None = None
+    # The run a Stop button would stop: set only while it can still be stopped.
+    stop_run_id: int | None = None
 
     @property
     def running(self) -> bool:
@@ -119,7 +127,10 @@ def build(app: Any, profile: Profile, *, was_running: bool = False) -> Activity:
         if kind == "fetch":
             message = f"{message} {_fetch_progress(lines)}".strip()
         recent_lines = tuple(ln.message for ln in lines[-_RECENT:])
-        return Activity("running", message, recent_lines, log)
+        if run and run.cancel_requested:
+            return Activity("running", f"{message} Stopping…", recent_lines, log)
+        stop_id = run.id if run else None
+        return Activity("running", message, recent_lines, log, stop_run_id=stop_id)
 
     last = next((r for r in recent if r.status != "running"), None)
     if last is None:
@@ -129,6 +140,10 @@ def build(app: Any, profile: Profile, *, was_running: bool = False) -> Activity:
         jobs = (f"/p/{profile.slug}/", "See jobs")
         link = jobs if last.kind in ("fetch", "rank", "rerank") else log
         return Activity("done", f"{DONE.get(last.kind, last.kind)}. {summary}".strip(), (), link)
+    if was_running and last.status == "cancelled":
+        return Activity(
+            "stopped", f"{STOPPED.get(last.kind, last.kind)}. {summary}".strip(), (), log
+        )
     if was_running:
         name = RUNNING.get(last.kind, last.kind)
         return Activity("error", f"{name} stopped with an error. {summary}".strip(), (), log)
@@ -136,6 +151,8 @@ def build(app: Any, profile: Profile, *, was_running: bool = False) -> Activity:
     noun = LAST.get(last.kind, last.kind)
     if last.status == "ok":
         message = f"{noun}: {when}. {summary}".strip()
+    elif last.status == "cancelled":
+        message = f"{noun}: stopped {when}. {summary}".strip()
     else:
         message = f"{noun} did not finish ({last.status}), {when}."
     return Activity("idle", message, (), log)

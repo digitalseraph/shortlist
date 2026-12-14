@@ -548,7 +548,7 @@ p.toast.tone-success::before {
 .activity:empty { display: none; }
 .activity { margin-bottom: var(--space-4); font-size: var(--text-sm); color: var(--muted); }
 .activity p { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); max-width: none; }
-.activity.is-running, .activity.is-done, .activity.is-error {
+.activity.is-running, .activity.is-done, .activity.is-stopped, .activity.is-error {
   color: var(--ink);
   font-size: var(--text-md);
   background: var(--surface);
@@ -559,7 +559,11 @@ p.toast.tone-success::before {
 }
 .activity.is-done { background: var(--action-wash); }
 .activity.is-error { background: var(--danger-tint); color: var(--danger); border-color: #e7b9b5; border-left-color: var(--danger); }
+.activity.is-stopped { border-left-color: var(--muted); }
 .activity details { margin: var(--space-2) 0 0; }
+/* Stop: quiet until hovered, then tinted like other destructive actions */
+.btn-ghost.btn-stop { color: var(--danger); }
+.btn-ghost.btn-stop:hover { background: var(--danger-tint); }
 .activity summary { color: var(--action); cursor: pointer; font-size: var(--text-sm); min-height: 0; padding: 0; }
 .activity-lines { list-style: none; padding: 0; margin: var(--space-2) 0 0; font-family: var(--mono); font-size: 0.8125rem; color: var(--muted); }
 
@@ -1023,6 +1027,7 @@ tbody th { font-weight: 400; }
 .log-kind { font-weight: 700; margin-right: var(--space-2); text-transform: capitalize; }
 .log-when { color: var(--muted); margin-left: var(--space-2); }
 .log-summary { display: block; margin: var(--space-1) 0 0 var(--space-5); color: var(--muted); }
+.log-actions { margin: 0 0 var(--space-3); }
 .log-lines { margin: 0 0 var(--space-4); padding: var(--space-3); background: var(--ground); border-radius: var(--radius); }
 
 /* Kept for the /status alias */

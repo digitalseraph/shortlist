@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
+{% from "_stop_button.html" import stop_button %}
 {% block title %}Logs - {{ active.display_name }} - Shortlist{% endblock %}
 {% block head %}
 <div class="page-head">
@@ -29,6 +30,7 @@
         <span class="log-when">{{ run.when }}</span>
         {% if run.summary %}<span class="log-summary">{{ run.summary }}</span>{% endif %}
       </summary>
+      {% if run.can_stop %}<div class="log-actions">{{ stop_button(active.slug, run.id) }}</div>{% endif %}
       {% if run.lines %}
       <pre class="log-lines">{% for line in run.lines %}{{ line.clock }}  {% if line.level != "info" %}[{{ line.level }}] {% endif %}{{ line.message }}
 {% endfor %}</pre>
