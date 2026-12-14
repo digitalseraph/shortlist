@@ -165,8 +165,9 @@ def test_prefs_form_saves_description_keywords(client: TestClient) -> None:
 def test_hints_and_errors_are_tied_to_their_fields(client: TestClient) -> None:
     page = client.get("/p/kat/settings").text
     assert '<label for="f-titles">Job titles</label>' in page
-    assert 'id="f-titles" name="titles" rows="3" spellcheck="false" aria-describedby="h-titles"' in (
-        page
+    assert (
+        'id="f-titles" name="titles" rows="3" spellcheck="false" aria-describedby="h-titles"'
+        in page
     )
     assert '<p class="hint" id="h-comp_floor_usd">Leave 0 to see every job.' in page
     # Location rows have no id of their own, so they borrow the group's label.

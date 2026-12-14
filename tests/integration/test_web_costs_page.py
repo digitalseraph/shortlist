@@ -59,7 +59,10 @@ def test_paid_calls_show_per_feature_rows_including_zero(client: TestClient) -> 
     page = client.get("/p/sam/costs").text
     assert "No paid AI calls yet." not in page
     assert '<th scope="row">Scoring jobs (free)</th><td class="num">1</td>' in page
-    assert '<th scope="row">Scoring with AI</th><td class="num">1</td><td class="num">$0.25</td>' in page
+    assert (
+        '<th scope="row">Scoring with AI</th><td class="num">1</td><td class="num">$0.25</td>'
+        in page
+    )
     assert '<th scope="row">Tailoring</th><td class="num">0</td><td class="num">$0.00</td>' in page
 
 
@@ -73,9 +76,7 @@ def test_everyone_table_lists_people_who_spent_nothing(client: TestClient) -> No
     assert everyone.count("$0.00") >= 4  # Claire's three features and total
 
 
-def test_key_found_never_shows_the_key(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_key_found_never_shows_the_key(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     _config()
     monkeypatch.setenv(KEY, SECRET)
     page = client.get("/p/sam/costs").text

@@ -213,7 +213,7 @@ def test_unsupported_upload_re_renders_the_resume_page(client: TestClient) -> No
         "/p/david/resume/upload", files={"file": ("resume.exe", b"MZ", "application/x")}
     )
     assert r.status_code == 400
-    assert '<textarea name="text"' in r.text
+    assert '<textarea id="resume-text" name="text"' in r.text
     assert 'class="error"' in r.text
 
 
@@ -230,7 +230,7 @@ def test_export_failure_re_renders_the_resume_page(
     monkeypatch.setattr("shortlist_web.routes.resume.export_resume", no_pandoc)
     r = client.get("/p/david/resume/export.pdf")
     assert r.status_code == 503
-    assert '<textarea name="text"' in r.text
+    assert '<textarea id="resume-text" name="text"' in r.text
     assert "pandoc is not installed" in r.text
 
 

@@ -28,7 +28,9 @@ def _allowed_graph() -> dict[str, list[str]]:
     return {s: in_status_order(allowed_next(s)) for s in sources}  # type: ignore[arg-type]
 
 
-def _render(request: Request, profile: Profile, *, error: str = "", code: int = 200) -> HTMLResponse:
+def _render(
+    request: Request, profile: Profile, *, error: str = "", code: int = 200
+) -> HTMLResponse:
     by_status = {s: list_job_rows(profile.db_path, status=s) for s in _COLUMNS}  # type: ignore[arg-type]
     html = (
         get_env(request)

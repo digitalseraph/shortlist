@@ -52,7 +52,10 @@ def test_each_card_has_a_labelled_move_to_form(client: TestClient, prof: profile
     jid = _job(prof, "applied")
     page = client.get("/p/sam/applications").text
     assert f'action="/p/sam/applications/move/{jid}"' in page
-    assert f'<label class="visually-hidden" for="move-{jid}">Move PACS Administrator to</label>' in page
+    assert (
+        f'<label class="visually-hidden" for="move-{jid}">Move PACS Administrator to</label>'
+        in page
+    )
     # Only the moves the state machine allows, in pipeline order.
     form = page[page.index(f'id="move-{jid}"') :]
     form = form[: form.index("</select>")]

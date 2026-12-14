@@ -102,8 +102,8 @@ def _card(
         state = "on"
     elif switched_on:
         state = "setup"
-        empty = [f.label for f in info.fields if not values.get(f.name)]
-        note = f"Add {' and '.join(empty).lower() or 'something to search'} so it has something to search."
+        empty = " and ".join(f.label for f in info.fields if not values.get(f.name)).lower()
+        note = f"Add {empty or 'something to search'} so it has something to search."
     return {
         "info": info,
         "switched_on": switched_on,
