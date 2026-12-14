@@ -22,6 +22,7 @@ from pydantic import HttpUrl
 from shortlist import places
 from shortlist.models import RawJob
 from shortlist.sources._ratelimit import RateLimitHit, next_utc_midnight, retry_after
+from shortlist.sources._remote import says_remote
 from shortlist.sources.base import Source
 
 logger = logging.getLogger(__name__)
@@ -53,7 +54,7 @@ def _salary(item: dict[str, Any]) -> tuple[int | None, int | None]:
     return _int(item.get("salary_min")), _int(item.get("salary_max"))
 
 
-def parse_job(item: dict[str, Any], *, remote: bool = False) -> RawJob | None:
+def parse_job(item: dict[str, Any]) -> RawJob | None:
     try:
         jid = str(item["id"])
         title = str(item["title"])
@@ -73,16 +74,18 @@ def parse_job(item: dict[str, Any], *, remote: bool = False) -> RawJob | None:
         url=HttpUrl(url),
         posted_at=posted,
         location=str((item.get("location") or {}).get("display_name") or "") or None,
-        remote=remote,
+        remote=says_remote(
+            title, str((item.get("location") or {}).get("display_name") or ""), description
+        ),
         comp_min=comp_min,
         comp_max=comp_max,
         description_md=description[:2000] or None,
     )
 
 
-def parse_results(payload: dict[str, Any], *, remote: bool = False) -> list[RawJob]:
+def parse_results(payload: dict[str, Any]) -> list[RawJob]:
     items = payload.get("results") or []
-    return [rj for it in items if (rj := parse_job(it, remote=remote)) is not None]
+    return [rj for it in items if (rj := parse_job(it)) is not None]
 
 
 class AdzunaSource(Source):
@@ -147,11 +150,9 @@ class AdzunaSource(Source):
 
     def _fetch_all(self, keys: dict[str, str]) -> list[RawJob]:
         out: list[RawJob] = []
-        # search_params() runs queries x locations in this same order.
-        remote_flags = [loc == places.REMOTE for _ in self._queries for loc in self._locations]
-        searches = list(zip(self.search_params(), remote_flags, strict=True))
+        # search_params() runs queries x locations, the same order as the labels.
         labels = self._searches(self._queries, self._locations)
-        for params, remote in self._each(searches, labels):
+        for params in self._each(self.search_params(), labels):
             for page in range(1, self._max_pages + 1):
                 try:
                     resp = self._client.get(_API.format(page=page), params={**keys, **params})
@@ -166,7 +167,7 @@ class AdzunaSource(Source):
                     logger.warning("adzuna: search failed for %s: %s", params, _reason(e))
                     break
                 payload = resp.json()
-                out.extend(parse_results(payload, remote=remote))
+                out.extend(parse_results(payload))
                 if len(payload.get("results") or []) < _PAGE_SIZE:
                     break  # last page
         self._outcomes[""] = None

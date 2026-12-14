@@ -61,8 +61,12 @@ def test_missing_salary_and_company_are_tolerated() -> None:
     assert job.company == "Unknown"
 
 
-def test_remote_flag_is_passed_through() -> None:
-    assert all(j.remote for j in parse_results(_payload(), remote=True))
+def test_remote_comes_from_the_posting_not_the_search() -> None:
+    item = _payload()["results"][0]
+    assert parse_job(item) is not None and not parse_job(item).remote  # type: ignore[union-attr]
+    remote_item = {**item, "title": "Instructional Designer - REMOTE"}
+    job = parse_job(remote_item)
+    assert job is not None and job.remote
 
 
 def test_bad_date_is_skipped() -> None:

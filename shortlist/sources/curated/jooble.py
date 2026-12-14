@@ -23,6 +23,7 @@ from shortlist import places
 from shortlist.models import RawJob
 from shortlist.sources._comp import parse_comp_from_text
 from shortlist.sources._ratelimit import RateLimitHit, next_utc_midnight, retry_after
+from shortlist.sources._remote import says_remote
 from shortlist.sources.base import Source
 
 logger = logging.getLogger(__name__)
@@ -48,7 +49,7 @@ def snap_radius(km: int) -> int:
     return min(ALLOWED_RADII_KM, key=lambda r: (abs(r - km), -r))
 
 
-def parse_job(item: dict[str, Any], *, remote: bool = False) -> RawJob | None:
+def parse_job(item: dict[str, Any]) -> RawJob | None:
     try:
         jid = str(item["id"])
         title = str(item["title"])
@@ -68,16 +69,16 @@ def parse_job(item: dict[str, Any], *, remote: bool = False) -> RawJob | None:
         url=HttpUrl(url),
         posted_at=posted,
         location=str(item.get("location") or "") or None,
-        remote=remote,
+        remote=says_remote(title, str(item.get("location") or ""), snippet),
         comp_min=comp_min,
         comp_max=comp_max,
         description_md=snippet[:2000] or None,
     )
 
 
-def parse_results(payload: dict[str, Any], *, remote: bool = False) -> list[RawJob]:
+def parse_results(payload: dict[str, Any]) -> list[RawJob]:
     items = payload.get("jobs") or []
-    return [rj for it in items if (rj := parse_job(it, remote=remote)) is not None]
+    return [rj for it in items if (rj := parse_job(it)) is not None]
 
 
 class _StopRun(Exception):
@@ -139,13 +140,11 @@ class JoobleSource(Source):
 
     def _fetch_all(self, key: str) -> list[RawJob]:
         out: list[RawJob] = []
-        # search_bodies() runs queries x locations in this same order.
-        remote_flags = [loc == places.REMOTE for _ in self._queries for loc in self._locations]
         try:
-            searches = list(zip(self.search_bodies(), remote_flags, strict=True))
+            # search_bodies() runs queries x locations, the same order as the labels.
             labels = self._searches(self._queries, self._locations)
-            for body, remote in self._each(searches, labels):
-                out.extend(self._search(key, body, remote=remote))
+            for body in self._each(self.search_bodies(), labels):
+                out.extend(self._search(key, body))
         except _StopRun as e:
             logger.warning("jooble: %s; stopping with %d jobs", e, len(out))
             if e.hit:
@@ -154,7 +153,7 @@ class JoobleSource(Source):
             self._outcomes[""] = None
         return out
 
-    def _search(self, key: str, body: dict[str, Any], *, remote: bool) -> list[RawJob]:
+    def _search(self, key: str, body: dict[str, Any]) -> list[RawJob]:
         out: list[RawJob] = []
         for page in range(1, self._max_pages + 1):
             try:
@@ -169,7 +168,7 @@ class JoobleSource(Source):
                 logger.warning("jooble: search failed for %s: %s", body, _reason(e))
                 break
             payload = resp.json()
-            out.extend(parse_results(payload, remote=remote))
+            out.extend(parse_results(payload))
             if len(payload.get("jobs") or []) < _PAGE_SIZE:
                 break  # last page
         return out

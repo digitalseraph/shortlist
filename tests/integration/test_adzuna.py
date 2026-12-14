@@ -70,14 +70,16 @@ def test_passed_keys_win_over_the_environment(keys: None) -> None:
 
 @respx.mock
 @pytest.mark.usefixtures("keys")
-def test_remote_searches_nationwide_and_marks_results_remote() -> None:
+def test_remote_searches_nationwide_but_trust_the_posting() -> None:
     route = respx.get(PAGE.format(1)).mock(return_value=httpx.Response(200, json=_payload()))
     jobs = list(AdzunaSource(queries=["python"], locations=["Remote"]).fetch(since=None))
     params = route.calls.last.request.url.params
     assert params["what"] == "python remote"
     assert "where" not in params
     assert "distance" not in params
-    assert jobs and all(j.remote for j in jobs)
+    # Searching for "<query> remote" finds on-site jobs too: these fixtures are
+    # Atlanta and Marietta postings that never say remote.
+    assert jobs and not any(j.remote for j in jobs)
 
 
 @respx.mock

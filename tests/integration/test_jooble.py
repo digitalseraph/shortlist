@@ -72,14 +72,16 @@ def test_passed_key_wins_over_the_environment(key: None) -> None:
 
 @respx.mock
 @pytest.mark.usefixtures("key")
-def test_remote_searches_nationwide_and_marks_results_remote() -> None:
+def test_remote_searches_nationwide_but_trust_the_posting() -> None:
     route = respx.post(API).mock(return_value=httpx.Response(200, json=_payload()))
     jobs = list(JoobleSource(queries=["python"], locations=["Remote"]).fetch(since=None))
     body = _body(route.calls.last)
     assert body["keywords"] == "python remote"
     assert body["location"] == ""
     assert "radius" not in body
-    assert jobs and all(j.remote for j in jobs)
+    # Searching for "<query> remote" finds on-site jobs too: these fixtures are
+    # Atlanta and Marietta postings that never say remote.
+    assert jobs and not any(j.remote for j in jobs)
 
 
 @respx.mock
