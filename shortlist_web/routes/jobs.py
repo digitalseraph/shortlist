@@ -9,15 +9,17 @@ from typing import Any
 
 import yaml
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from starlette.responses import Response
 
 from shortlist import budget, paths
 from shortlist.config import Prefs, load_config, load_prefs
 from shortlist.job_flags import job_flags
+from shortlist.models import Job
 from shortlist.profiles import Profile
 from shortlist.ranker.hard_filter import passes
 from shortlist.store import db as store_db
+from shortlist.store import runs
 from shortlist.study import is_stale, load_study_list, run_study
 from shortlist.tracker.state import InvalidStatusTransitionError, allowed_next
 from shortlist_tui.data import JobRow, list_job_rows
@@ -147,20 +149,93 @@ def job_detail(
     return _render_detail(request, profile, job_id)
 
 
-def _render_detail(
-    request: Request, profile: Profile, job_id: int, *, error: str = "", code: int = 200
-) -> HTMLResponse:
-    jobs = [j for j in store_db.list_jobs(profile.db_path) if j.id == job_id]
-    if not jobs:
+# Statuses in the order a search moves through them, for the "Update status" list.
+_STATUS_ORDER = ("tailored", "applied", "screen", "interview", "offer", "rejected", "withdrawn")
+# Files a tailored job's folder may hold that the page offers as downloads.
+# A fixed allowlist: the route never builds a path from anything else.
+TAILOR_FILES = {
+    "resume.pdf": "Resume (PDF)",
+    "resume.docx": "Resume (Word)",
+    "cover.pdf": "Cover letter (PDF)",
+    "cover.docx": "Cover letter (Word)",
+    "resume.md": "Resume (text)",
+    "cover.md": "Cover letter (text)",
+}
+
+
+def _get_job(profile: Profile, job_id: int) -> Job:
+    job = next((j for j in store_db.list_jobs(profile.db_path) if j.id == job_id), None)
+    if job is None:
         raise HTTPException(404, "job not found")
-    job = jobs[0]
-    prefs = _prefs_or_none(profile)
+    return job
+
+
+def _tailor_run(app: Any, profile: Profile, job_id: int) -> tuple[bool, str]:
+    """(running, last error) for tailoring this job.
+
+    A tailor run's first line names its job ("tailor: job 12"). A claim
+    with no run row yet is the moment between the button press and the
+    background task starting, which can only be the job just asked for.
+    """
+    db, first = profile.db_path, f"tailor: job {job_id}"
+    run = runs.active(db, "tailor")
+    if run is not None:
+        lines = runs.lines(db, run.id)
+        return bool(lines) and lines[0].message == first, ""
+    if (profile.slug, "tailor") in getattr(app.state, "run_claims", set()):
+        return True, ""
+    last = next((r for r in runs.list_runs(db, limit=10) if r.kind == "tailor"), None)
+    if last is not None and last.status == "error":
+        lines = runs.lines(db, last.id)
+        if lines and lines[0].message == first:
+            return False, last.summary or "unknown error"
+    return False, ""
+
+
+def _tailor_blocker(profile: Profile) -> str:
+    """Why this person can't start tailoring now, in plain words, or ""."""
+    if not profile.resume_path.exists():
+        return "Add your resume first. Tailoring rewrites it for this job."
+    not_connected = "AI isn't connected yet. Whoever set up Shortlist can connect it."
+    cfg_path = paths.config_path()
+    if not cfg_path.exists():
+        return not_connected
+    try:
+        cfg = load_config(cfg_path)
+    except (OSError, ValueError, yaml.YAMLError):
+        return "The shared settings file can't be read. Whoever set up Shortlist can fix it."
+    if not os.environ.get(cfg.anthropic.key_env_var):
+        return not_connected
+    return budget.over_budget(cfg.budget) or ""
+
+
+def _materials_context(request: Request, profile: Profile, job_id: int) -> dict[str, object]:
+    """What the tailored-materials section shows: progress, results or the button."""
     out_dir = _load_tailor_dir(profile.db_path, job_id)
-    materials: dict[str, str | None] = {}
+    materials: dict[str, str] = {}
+    files: list[tuple[str, str]] = []
     if out_dir and out_dir.exists():
         for stem in ("resume", "cover", "notes"):
             f = out_dir / f"{stem}.md"
-            materials[stem] = f.read_text() if f.exists() else None
+            if f.exists():
+                materials[stem] = f.read_text()
+        files = [(name, label) for name, label in TAILOR_FILES.items() if (out_dir / name).exists()]
+    running, failed = _tailor_run(request.app, profile, job_id)
+    return {
+        "materials": materials,
+        "files": files,
+        "tailoring": running,
+        "tailor_error": failed,
+        "tailor_blocker": "" if materials or running else _tailor_blocker(profile),
+    }
+
+
+def _render_detail(
+    request: Request, profile: Profile, job_id: int, *, error: str = "", code: int = 200
+) -> HTMLResponse:
+    job = _get_job(profile, job_id)
+    prefs = _prefs_or_none(profile)
+    nexts = allowed_next(job.status)
     html = (
         get_env(request)
         .get_template("job_detail.html")
@@ -173,14 +248,41 @@ def _render_detail(
                 flags=job_flags(job),
                 fits=prefs is None or passes(job, prefs),
                 pay=format_comp(job.comp_min, job.comp_max).replace("—", ""),
-                materials=materials,
-                allowed_next=sorted(allowed_next(job.status)),
+                allowed_next=[s for s in _STATUS_ORDER if s in nexts],
                 error=error,
+                **_materials_context(request, profile, job_id),
                 **_study_context(profile, job_id),
             )
         )
     )
     return HTMLResponse(html, status_code=code)
+
+
+@router.get("/job/{job_id}/materials", response_class=HTMLResponse)
+def job_materials(
+    request: Request, job_id: int, profile: Profile = Depends(profile_dep)
+) -> HTMLResponse:
+    """The tailored-materials section alone, polled while tailoring runs."""
+    job = _get_job(profile, job_id)
+    ctx = page_context(request, profile, job=job, **_materials_context(request, profile, job_id))
+    return HTMLResponse(get_env(request).get_template("_materials.html").render(**ctx))
+
+
+@router.get("/job/{job_id}/file/{name}")
+def job_file(job_id: int, name: str, profile: Profile = Depends(profile_dep)) -> FileResponse:
+    """Download one of a tailored job's files. Only allowlisted names are served."""
+    if name not in TAILOR_FILES:
+        raise HTTPException(404, "no such file")
+    out_dir = _load_tailor_dir(profile.db_path, job_id)
+    path = out_dir / name if out_dir else None
+    if path is None or not path.is_file():
+        raise HTTPException(404, "no such file")
+    company = _get_job(profile, job_id).company
+    return FileResponse(path, filename=f"{profile.slug}-{_slugify(company)}-{name}")
+
+
+def _slugify(text: str) -> str:
+    return "-".join("".join(c if c.isalnum() else " " for c in text.lower()).split())[:40]
 
 
 def _study_context(profile: Profile, job_id: int) -> dict[str, object]:
@@ -235,9 +337,11 @@ def make_study(
 def track_status(
     request: Request,
     job_id: int,
-    status: str = Form(...),
+    status: str = Form(""),
     profile: Profile = Depends(profile_dep),
 ) -> Response:
+    if not status:
+        return _render_detail(request, profile, job_id, error="Pick a status to move to.", code=400)
     try:
         apply_status(profile.db_path, job_id, status)
     except InvalidStatusTransitionError as e:

@@ -6,15 +6,15 @@
           hx-target="#study" hx-swap="outerHTML" hx-disabled-elt="this">
     {{ "Redo" if study else "Make study list" }}
   </button>
-  <span class="htmx-indicator dim">Asking Claude…</span>
+  <span class="htmx-indicator muted" role="status">Making the study list.</span>
 
   {% if study_error %}
-  <div class="toast error" role="alert">{{ study_error }}</div>
+  <p class="error" role="alert">{{ study_error }}</p>
   {% endif %}
 
   {% if study %}
     <p class="dim">
-      Made {{ study.created_at }} with {{ study.model }}.
+      Made {{ study.created_at | when }}.
       {% if study_stale %}<strong>Resume changed since this was made.</strong>{% endif %}
     </p>
     {% for status, label in [("have", "Have"), ("reframe", "Say it differently"), ("learn", "Learn")] %}

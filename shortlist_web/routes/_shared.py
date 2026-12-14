@@ -23,6 +23,7 @@ def get_env(request: Request) -> Environment:
     env = Environment(loader=FileSystemLoader(str(templates_dir)), autoescape=True)
     env.globals["highlighted"] = highlighted
     env.filters["ago"] = ago
+    env.filters["when"] = activity.friendly_time
     return env
 
 

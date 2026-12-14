@@ -1,0 +1,41 @@
+{# A job's tailored resume and cover letter, or the button that writes them.
+   Polls every 3s only while tailoring this job; a "run-started" event (the
+   Tailor button) wakes it. All LLM text is autoescaped: never add `| safe`. #}
+{% set base = "/p/" ~ active.slug %}
+<section id="materials" class="materials" aria-labelledby="materials-title"
+         hx-get="{{ base }}/job/{{ job.id }}/materials" hx-target="this" hx-swap="outerHTML"
+         hx-trigger="run-started from:body delay:500ms{% if tailoring %}, every 3s{% endif %}">
+  <h2 id="materials-title">Tailored resume</h2>
+  {% if tailoring %}
+  <p class="working" role="status"><span class="spinner" aria-hidden="true"></span> Writing a resume and cover letter for {{ job.company }}. This takes about a minute and shows up here when it's done.</p>
+  {% elif materials %}
+  {% if files %}
+  <p class="downloads">
+    <span>Download:</span>
+    {% for name, label in files %}<a href="{{ base }}/job/{{ job.id }}/file/{{ name }}" download>{{ label }}</a>{% endfor %}
+  </p>
+  {% endif %}
+  {% for key, label in [("resume", "Resume"), ("cover", "Cover letter"), ("notes", "Notes for you")] %}
+  {% if materials.get(key) %}
+  <article class="material-card" aria-labelledby="m-{{ key }}">
+    <div class="material-head">
+      <h3 id="m-{{ key }}">{{ label }}</h3>
+      {% if key != "notes" %}<button type="button" class="btn-small" data-copy="m-{{ key }}-text">Copy<span class="visually-hidden"> {{ label | lower }}</span></button>{% endif %}
+    </div>
+    <pre class="material" id="m-{{ key }}-text">{{ materials[key] }}</pre>
+  </article>
+  {% endif %}
+  {% endfor %}
+  {% else %}
+  {% if tailor_error %}<p class="error" role="alert">The last try didn't finish: {{ tailor_error }}</p>{% endif %}
+  <p class="muted" id="tailor-hint">Writes a resume and cover letter for this job from your resume. Small cost.</p>
+  <div class="form-actions">
+    {% if tailor_blocker %}
+    <button type="button" class="btn-primary" disabled aria-describedby="tailor-hint tailor-blocker">Tailor resume</button>
+    {% else %}
+    <button type="button" class="btn-primary" hx-post="{{ base }}/tailor/{{ job.id }}" hx-disabled-elt="this" hx-target="#toast" hx-swap="innerHTML" aria-describedby="tailor-hint">{{ "Try again" if tailor_error else "Tailor resume" }}</button>
+    {% endif %}
+  </div>
+  {% if tailor_blocker %}<p class="hint" id="tailor-blocker">{{ tailor_blocker }}</p>{% endif %}
+  {% endif %}
+</section>

@@ -13,62 +13,59 @@
         <span>{{ job.company }}</span>
         {% if job.location %}<span>{{ job.location }}</span>{% endif %}
         {% if pay %}<span>{{ pay }}</span>{% endif %}
-        {% if job.posted_at %}<span>Posted {{ job.posted_at.strftime("%b") }} {{ job.posted_at.day }}, {{ job.posted_at.year }}</span>{% endif %}
-        <span class="badge status-{{ job.status }}">{{ job.status | capitalize }}</span>
+        {% if job.posted_at %}<span>Posted <time datetime="{{ job.posted_at.isoformat() }}">{{ job.posted_at | ago }}</time></span>{% endif %}
       </p>
     </div>
   </div>
   {% if flags %}<p class="flags">{% for f in flags %}<span class="flag flag-{{ f.kind }}">{{ f.label }}</span>{% endfor %}</p>{% endif %}
   {% if not fits %}<p class="muted">This job doesn't match your preferences, so the Jobs list hides it.</p>{% endif %}
 
-  <div class="form-actions">
-    {% if not materials %}
-    <button type="button" class="btn-primary" hx-post="{{ base }}/tailor/{{ job.id }}" hx-disabled-elt="this" hx-target="#toast" hx-swap="innerHTML" aria-describedby="tailor-hint">Tailor resume</button>
-    {% endif %}
+  <div class="job-actions">
     <a class="btn" href="{{ job.url }}" target="_blank" rel="noopener">View posting<span class="visually-hidden"> (opens in a new tab)</span></a>
-  </div>
-  {% if not materials %}<p class="hint" id="tailor-hint">Tailor resume writes a resume and cover letter for this job. Small cost.</p>{% endif %}
-
-  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-  {% if allowed_next %}
-  <form method="post" action="{{ base }}/track/{{ job.id }}" class="track-form">
-    <label>
-      Update status
-      <select name="status">
-        {% for s in allowed_next %}
-        <option value="{{ s }}">{{ s | capitalize }}</option>
-        {% endfor %}
+    <form method="post" action="{{ base }}/track/{{ job.id }}" class="track-form">
+      <span class="status-now" id="status-now">Status now: <span class="badge status-{{ job.status }}">{{ job.status | capitalize }}</span></span>
+      {% if allowed_next %}
+      <label class="visually-hidden" for="status-select">Update status</label>
+      <select id="status-select" name="status" required aria-describedby="status-now{% if error %} status-error{% endif %}"{% if error %} aria-invalid="true"{% endif %}>
+        <option value="" selected disabled>Move to…</option>
+        {% for s in allowed_next %}<option value="{{ s }}">{{ s | capitalize }}</option>{% endfor %}
       </select>
-    </label>
-    <button type="submit">Save</button>
-  </form>
-  {% endif %}
+      <button type="submit">Save status</button>
+      {% endif %}
+    </form>
+  </div>
+  {% if error %}<p class="error" id="status-error" role="alert">{{ error }}</p>{% endif %}
+
+  {% include "_materials.html" %}
 
   <h2>Job description</h2>
   <div class="jd-body">{{ description_html }}</div>
 
-  {% if materials %}
-  <h2>Tailored materials</h2>
-    {% if materials.get('resume') %}
-    <details open>
-      <summary>Tailored resume</summary>
-      <pre class="material">{{ materials['resume'] }}</pre>
-    </details>
-    {% endif %}
-    {% if materials.get('cover') %}
-    <details>
-      <summary>Cover letter</summary>
-      <pre class="material">{{ materials['cover'] }}</pre>
-    </details>
-    {% endif %}
-    {% if materials.get('notes') %}
-    <details>
-      <summary>Notes</summary>
-      <pre class="material">{{ materials['notes'] }}</pre>
-    </details>
-    {% endif %}
-  {% endif %}
-
   {% include "_study.html" %}
 </div>
+<p id="copy-status" class="visually-hidden" role="status"></p>
+<script>
+  // Copy a tailored text to the clipboard. Delegated, so it works after the
+  // materials section is swapped. Falls back to selecting the text.
+  document.addEventListener("click", async (e) => {
+    const button = e.target.closest("[data-copy]");
+    if (!button) return;
+    const block = document.getElementById(button.dataset.copy);
+    const status = document.getElementById("copy-status");
+    try {
+      await navigator.clipboard.writeText(block.textContent);
+      status.textContent = "Copied.";
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents(block);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      status.textContent = "Text selected. Press Control C to copy.";
+    }
+    const label = button.firstChild;
+    label.textContent = "Copied";
+    setTimeout(() => { label.textContent = "Copy"; }, 2000);
+  });
+</script>
 {% endblock %}
