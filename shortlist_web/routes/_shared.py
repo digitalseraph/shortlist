@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -191,6 +192,16 @@ def section_for(suffix: str) -> str:
     """The sidebar section for a path suffix like "/settings" or "/job/12"."""
     first = suffix.strip("/").split("/", 1)[0]
     return _SECTIONS.get(first, first)
+
+
+# Statuses in the order a search moves through them, for "Move to" lists.
+STATUS_ORDER = ("tailored", "applied", "screen", "interview", "offer", "rejected", "withdrawn")
+
+
+def in_status_order(statuses: Iterable[str]) -> list[str]:
+    """`statuses` sorted along the search, not alphabetically."""
+    wanted = set(statuses)
+    return [s for s in STATUS_ORDER if s in wanted]
 
 
 def apply_status(db_path: Path, job_id: int, status: str) -> None:

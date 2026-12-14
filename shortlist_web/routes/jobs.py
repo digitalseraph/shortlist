@@ -27,6 +27,7 @@ from shortlist_tui.data import _format_comp as format_comp
 from shortlist_web.routes._shared import (
     apply_status,
     get_env,
+    in_status_order,
     page_context,
     profile_dep,
     safe_description,
@@ -149,8 +150,6 @@ def job_detail(
     return _render_detail(request, profile, job_id)
 
 
-# Statuses in the order a search moves through them, for the "Update status" list.
-_STATUS_ORDER = ("tailored", "applied", "screen", "interview", "offer", "rejected", "withdrawn")
 # Files a tailored job's folder may hold that the page offers as downloads.
 # A fixed allowlist: the route never builds a path from anything else.
 TAILOR_FILES = {
@@ -235,7 +234,6 @@ def _render_detail(
 ) -> HTMLResponse:
     job = _get_job(profile, job_id)
     prefs = _prefs_or_none(profile)
-    nexts = allowed_next(job.status)
     html = (
         get_env(request)
         .get_template("job_detail.html")
@@ -248,7 +246,7 @@ def _render_detail(
                 flags=job_flags(job),
                 fits=prefs is None or passes(job, prefs),
                 pay=format_comp(job.comp_min, job.comp_max).replace("—", ""),
-                allowed_next=[s for s in _STATUS_ORDER if s in nexts],
+                allowed_next=in_status_order(allowed_next(job.status)),
                 error=error,
                 **_materials_context(request, profile, job_id),
                 **_study_context(profile, job_id),

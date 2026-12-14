@@ -1,25 +1,39 @@
 {% extends "base.html" %}
 {% block title %}Applications - {{ active.display_name }} - Shortlist{% endblock %}
 {% block content %}
-<h1>Applications</h1>
-<p class="muted">Move a card when something changes, by dragging it to another column.</p>
+{% set base = "/p/" ~ active.slug %}
+<div class="page-head">
+  <div>
+    <h1>Applications</h1>
+    <p class="lead">Move a card when something changes. Drag it, or use Move to.</p>
+  </div>
+</div>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 <div class="kanban">
   {% for col in columns %}
-  <section class="kanban-col" data-status="{{ col }}">
-    <h2>{{ col }} <span class="count">{{ by_status[col] | length }}</span></h2>
+  <section class="kanban-col" data-status="{{ col }}" aria-labelledby="col-{{ col }}">
+    <h2 id="col-{{ col }}">{{ col | capitalize }} <span class="count">{{ by_status[col] | length }}</span></h2>
     <div class="kanban-cards" data-status="{{ col }}">
       {% for row in by_status[col] %}
-      <article class="card"
-               draggable="true"
-               data-job-id="{{ row.id }}"
-               data-status="{{ col }}">
-        <a href="/p/{{ active.slug }}/job/{{ row.id }}"><strong>{{ row.title }}</strong></a>
+      <article class="app-card" draggable="true" data-job-id="{{ row.id }}" data-status="{{ col }}" aria-labelledby="card-{{ row.id }}">
+        <a id="card-{{ row.id }}" href="{{ base }}/job/{{ row.id }}">{{ row.title }}</a>
         <p>{{ row.company }}</p>
-        {% if row.location %}<p class="dim">{{ row.location }}</p>{% endif %}
+        {% if row.location %}<p class="muted">{{ row.location }}</p>{% endif %}
+        {% if allowed[col] %}
+        <form class="move-form" method="post" action="{{ base }}/applications/move/{{ row.id }}">
+          <input type="hidden" name="back" value="1">
+          <label class="visually-hidden" for="move-{{ row.id }}">Move {{ row.title }} to</label>
+          <select id="move-{{ row.id }}" name="status" required>
+            <option value="" selected disabled>Move to…</option>
+            {% for s in allowed[col] %}<option value="{{ s }}">{{ s | capitalize }}</option>{% endfor %}
+          </select>
+          <button type="submit" class="btn-small">Move<span class="visually-hidden"> {{ row.title }}</span></button>
+        </form>
+        {% endif %}
       </article>
       {% endfor %}
     </div>
-    <p class="empty dim"{% if by_status[col] | length %} hidden{% endif %}>Nothing here yet</p>
+    <p class="empty"{% if by_status[col] | length %} hidden{% endif %}>Nothing here yet</p>
   </section>
   {% endfor %}
 </div>
