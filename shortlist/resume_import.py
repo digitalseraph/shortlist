@@ -118,6 +118,8 @@ def _from_docx(data: bytes) -> str:
         raise UnsupportedResumeError("file does not look like a .docx")
     from docx import Document
 
+    from shortlist.docx_text import docx_markdown
+
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as zf:
             uncompressed = sum(info.file_size for info in zf.infolist())
@@ -127,7 +129,8 @@ def _from_docx(data: bytes) -> str:
                 f"{MAX_RESUME_UNCOMPRESSED_BYTES // (1024 * 1024)} MB"
             )
         doc = Document(io.BytesIO(data))
-        return _join_capped((p.text for p in doc.paragraphs), "\n")
+        # Reads tables too: many resume templates put everything in layout tables.
+        return _join_capped(docx_markdown(doc), "\n")
     except UnsupportedResumeError:
         raise
     except Exception as exc:
