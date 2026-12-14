@@ -10,6 +10,7 @@
     <span class="badge status-{{ job.status }}">{{ job.status }}</span> ·
     <a href="{{ job.url }}" target="_blank" rel="noopener">open posting</a>
   </p>
+  {% if flags %}<p class="flags">{% for f in flags %}<span class="flag flag-{{ f.kind }}">{{ f.label }}</span> {% endfor %}</p>{% endif %}
 
   {% if allowed_next %}
   <form method="post" action="/p/{{ active.slug }}/track/{{ job.id }}" class="track-form">

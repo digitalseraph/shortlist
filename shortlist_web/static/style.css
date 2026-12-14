@@ -147,6 +147,19 @@ td.dim   { color: var(--dim); }
 .status-rejected  { background: #f8d7da; color: #842029; }
 .status-withdrawn { background: #e2e3e5; color: var(--dim); }
 
+/* ── Job flags (on-call, travel...) ── */
+.flag {
+  display: inline-block;
+  padding: 0 0.4rem;
+  border-radius: var(--radius);
+  font-size: 0.7rem;
+  white-space: nowrap;
+  border: 1px solid;
+}
+.flag-caution { background: #fff3cd; color: #664d03; border-color: #ffe69c; }
+.flag-info    { background: #e7f1ff; color: #084298; border-color: #b6d4fe; }
+.flags { margin: -0.5rem 0 var(--gap); }
+
 /* ── Job detail ── */
 .job-detail { max-width: 860px; }
 .meta { margin-bottom: var(--gap); }

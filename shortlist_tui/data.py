@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from shortlist.config import Prefs
+from shortlist.job_flags import Flag, job_flags
 from shortlist.models import JobStatus
 from shortlist.ranker.hard_filter import passes
 from shortlist.store import db as store_db
@@ -71,6 +72,7 @@ class JobRow:
     remote: bool = False
     # False when the job fails the person's hard filter (title, location, pay...).
     fits: bool = True
+    flags: tuple[Flag, ...] = ()
 
     @property
     def score_display(self) -> str:
@@ -121,6 +123,7 @@ def list_job_rows(
             posted_at=j.posted_at,
             remote=bool(j.remote),
             fits=prefs is None or passes(j, prefs),
+            flags=tuple(job_flags(j)),
         )
         for j in jobs
     ]

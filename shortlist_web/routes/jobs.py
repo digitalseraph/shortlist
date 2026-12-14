@@ -14,6 +14,7 @@ from starlette.responses import Response
 
 from shortlist import paths
 from shortlist.config import Prefs, load_config, load_prefs
+from shortlist.job_flags import job_flags
 from shortlist.profiles import Profile
 from shortlist.store import db as store_db
 from shortlist.study import is_stale, load_study_list, run_study
@@ -151,6 +152,7 @@ def job_detail(
                 request,
                 profile,
                 job=job,
+                flags=job_flags(job),
                 materials=materials,
                 allowed_next=sorted(allowed_next(job.status)),
                 **_study_context(profile, job_id),
