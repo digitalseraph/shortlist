@@ -143,17 +143,24 @@ def _sources_step(prefs: Prefs | None, base: str) -> Step:
     enabled = [info for info in catalog.built() if catalog.is_enabled(prefs, info)]
     if not enabled:
         return step
-    for info in enabled:
-        if any(not os.environ.get(name) for name in info.env):
-            detail = f"{info.label} needs a key that isn't set. Ask whoever set up Shortlist."
-            return replace(step, state="attention", detail=detail)
-        if info.key in _PLACE_SEARCH_SOURCES and not prefs.search_locations:
-            detail = (
-                f"{info.label} searches by place, but no search places are set. "
-                "Add one under Preferences."
-            )
-            return replace(step, state="attention", detail=detail)
-    return replace(step, state="done")
+    problems = [p for info in enabled if (p := _source_problem(info, prefs))]
+    if len(problems) < len(enabled):
+        # At least one source can search, so the step is done. The others are
+        # a quiet note, not a blocker.
+        return replace(step, state="done", detail=" ".join(problems))
+    return replace(step, state="attention", detail=problems[0])
+
+
+def _source_problem(info: catalog.SourceInfo, prefs: Prefs) -> str:
+    """Why an enabled source can't search yet, or "" when it can."""
+    if any(not os.environ.get(name) for name in info.env):
+        return f"{info.label} needs a key that isn't set. Ask whoever set up Shortlist."
+    if info.key in _PLACE_SEARCH_SOURCES and not prefs.search_locations:
+        return (
+            f"{info.label} searches by place, but no search places are set. "
+            "Add one under Preferences."
+        )
+    return ""
 
 
 def _ai_step(config_path: Path, base: str) -> Step:
