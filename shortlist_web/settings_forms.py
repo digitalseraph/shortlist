@@ -22,7 +22,13 @@ CONFIG_HEADER = "# Shortlist configuration. Saved from the settings form.\n"
 
 # One item per line in a textarea. Source settings (companies, searches,
 # feeds, on/off) live on the Sources page; see `sources_data`.
-LINE_FIELDS = ("titles", "seniority", "exclude_keywords", "exclude_locations")
+LINE_FIELDS = (
+    "titles",
+    "description_keywords",
+    "seniority",
+    "exclude_keywords",
+    "exclude_locations",
+)
 # One input per location, with suggestions.
 LOCATION_FIELDS = ("locations", "search_locations")
 BOOL_FIELDS = ("remote_ok",)

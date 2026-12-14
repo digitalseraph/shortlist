@@ -114,3 +114,47 @@ def test_exclude_locations_beats_the_local_employer_tag():
     far = _job(remote=False, location=f"Wellstar MCG Health {LOCAL_EMPLOYER_TAG}")
     assert passes(near, prefs) is True
     assert passes(far, prefs) is False
+
+
+def _generic_title_job(**overrides) -> Job:
+    base: dict[str, object] = dict(
+        title="Application Coordinator",
+        description_md="Supports Epic Radiant and PACS for the imaging department.",
+    )
+    base.update(overrides)
+    return _job(**base)
+
+
+def test_description_keyword_passes_generic_title():
+    prefs = _prefs(seniority=[], description_keywords=["epic radiant"])
+    assert passes(_generic_title_job(), prefs) is True
+
+
+def test_generic_title_fails_without_description_keywords():
+    assert passes(_generic_title_job(), _prefs(seniority=[])) is False
+
+
+def test_description_keyword_must_appear_in_description():
+    prefs = _prefs(seniority=[], description_keywords=["Cerner"])
+    assert passes(_generic_title_job(), prefs) is False
+
+
+def test_description_keyword_does_not_bypass_seniority():
+    prefs = _prefs(description_keywords=["Epic Radiant"])  # seniority: senior, staff
+    assert passes(_generic_title_job(), prefs) is False
+
+
+def test_description_keyword_does_not_bypass_exclude():
+    prefs = _prefs(seniority=[], description_keywords=["Epic Radiant"], exclude_keywords=["PACS"])
+    assert passes(_generic_title_job(), prefs) is False
+
+
+def test_description_keyword_does_not_bypass_location():
+    prefs = _prefs(seniority=[], description_keywords=["Epic Radiant"], remote_ok=False)
+    job = _generic_title_job(location="Denver, CO", remote=True)
+    assert passes(job, prefs) is False
+
+
+def test_description_keywords_default_empty_and_stripped():
+    assert _prefs().description_keywords == []
+    assert _prefs(description_keywords=[" PACS ", ""]).description_keywords == ["PACS"]

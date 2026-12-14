@@ -149,3 +149,13 @@ def test_successful_save_redirects_to_the_settings_page(client: TestClient) -> N
     assert r.status_code == 303
     assert r.headers["location"] == "/p/kat/settings?saved=1"
     assert "Saved." in client.get(r.headers["location"]).text
+
+
+def test_prefs_form_saves_description_keywords(client: TestClient) -> None:
+    form = PREFS_FORM | {"description_keywords": "Epic Radiant\n PACS \n"}
+    client.post("/p/kat/settings/prefs/form", data=form)
+    prefs = load_prefs(profiles.load("kat").prefs_path)
+    assert prefs.description_keywords == ["Epic Radiant", "PACS"]
+    page = client.get("/p/kat/settings").text
+    assert "Also keep jobs whose description mentions" in page
+    assert "Epic Radiant\nPACS" in page

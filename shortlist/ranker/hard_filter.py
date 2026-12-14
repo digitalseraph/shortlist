@@ -1,7 +1,8 @@
 """Hard filter: deterministic disqualifier before any LLM scoring.
 
 A job `passes` only if all of the following hold:
-  - At least one preferred title matches as a case-insensitive substring of job.title.
+  - At least one preferred title matches as a case-insensitive substring of job.title,
+    or one of `description_keywords` appears in job.description_md.
   - At least one preferred seniority appears in job.title (case-insensitive),
     unless the seniority list is empty.
   - No `exclude_keywords` appears (case-insensitive) in title or description.
@@ -33,8 +34,14 @@ def passes(job: Job, prefs: Prefs) -> bool:
 
     # Title preference is a soft hint; seniority is the hard gate.
     # A job passes the title check if the titles list is empty, any preferred
-    # title is a substring of the job title, OR the seniority already matches.
-    if prefs.titles and not _ci_any(prefs.titles, title) and not _ci_any(prefs.seniority, title):
+    # title is a substring of the job title, the seniority already matches, OR
+    # the description mentions a keyword (for generic titles).
+    if (
+        prefs.titles
+        and not _ci_any(prefs.titles, title)
+        and not _ci_any(prefs.seniority, title)
+        and not _ci_any(prefs.description_keywords, desc)
+    ):
         return False
 
     # An empty seniority list turns the gate off, for fields whose titles

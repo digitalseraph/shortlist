@@ -138,6 +138,10 @@ titles:
   - "Staff Engineer"
   - "Platform Engineer"
 
+# Optional: also keep jobs with generic titles ("Systems Analyst III")
+# whose description mentions one of these.
+description_keywords: []
+
 locations:
   - "Atlanta, GA"
   - "Remote"

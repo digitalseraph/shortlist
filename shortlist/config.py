@@ -126,6 +126,9 @@ class Prefs(BaseModel):
     seniority: list[str]
     # Substrings of a job's location that always fail it, even from a local employer.
     exclude_locations: list[str] = Field(default_factory=list)
+    # Phrases that let a job with a generic title ("Systems Analyst III") pass
+    # the title check when its description mentions one.
+    description_keywords: list[str] = Field(default_factory=list)
     greenhouse_companies: list[str] = Field(default_factory=list)
     lever_companies: list[str] = Field(default_factory=list)
     ashby_companies: list[str] = Field(default_factory=list)
@@ -175,6 +178,7 @@ class Prefs(BaseModel):
         "locations",
         "exclude_keywords",
         "exclude_locations",
+        "description_keywords",
         "seniority",
         "greenhouse_companies",
         "lever_companies",
