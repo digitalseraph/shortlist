@@ -30,6 +30,7 @@ from shortlist.store import pauses, progress, runs
 from shortlist.store.db import migrate
 from shortlist.store.progress import FetchProgress, SourceProgress
 from shortlist_tui import workers
+from tests.fake_sources import waits_for_stop
 
 FIXTURES = Path(__file__).parent.parent / "fixtures"
 
@@ -236,13 +237,13 @@ def test_worker_marks_sources_stopped_when_the_run_is_stopped(
             yield _raw("first", 0)
             stop_now()
 
-    _use(monkeypatch, [Stopper(), _source("second", 2)])
+    _use(monkeypatch, [Stopper(), waits_for_stop("second", _raw)])
 
     with pytest.raises(runs.RunCancelled):
         workers.fetch_all(db, _prefs())
 
     rows = _rows(db)
-    assert rows["first"].state in ("done", "stopped")  # stop applies before the next source
+    assert rows["first"].state == "done"  # Stop came as it ended
     assert rows["second"].state == "stopped"
     assert rows["second"].jobs == 0
 

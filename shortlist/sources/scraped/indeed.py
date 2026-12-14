@@ -99,6 +99,7 @@ def parse_search_html(html: str, *, query: str) -> list[RawJob]:  # noqa: ARG001
 
 class IndeedSource(Source):
     name: ClassVar[str] = "indeed"
+    browser: ClassVar[bool] = True
 
     def __init__(
         self,

@@ -93,6 +93,7 @@ def parse_search_html(html: str) -> list[RawJob]:
 
 class LinkedInSource(Source):
     name: ClassVar[str] = "linkedin"
+    browser: ClassVar[bool] = True
 
     def __init__(
         self,

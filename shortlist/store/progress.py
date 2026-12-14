@@ -1,7 +1,9 @@
 """Per-source progress of a fetch run, shown as progress bars on the Jobs page.
 
-The fetch loops (web/TUI worker and CLI) keep one row per configured source in
-`task_progress` through a `FetchProgress`. Progress is a nicety: a failed
+The job search engine (`shortlist.fetching`, used by the web/TUI worker and
+the CLI) keeps one row per configured source in `task_progress` through a
+`FetchProgress`. Sources run at once, so several rows move together; only
+the search's calling thread writes them. Progress is a nicety: a failed
 write is logged and the search goes on.
 """
 

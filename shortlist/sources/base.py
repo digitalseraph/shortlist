@@ -32,6 +32,9 @@ class Source(ABC):
     """
 
     name: ClassVar[str]
+    # Drives a headless browser. A job search runs these one at a time, so
+    # only one browser is open however many sources run at once.
+    browser: ClassVar[bool] = False
     _progress: ProgressCallback | None = None  # nobody watching until set_progress()
 
     @abstractmethod

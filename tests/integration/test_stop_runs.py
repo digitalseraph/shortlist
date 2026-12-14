@@ -24,6 +24,7 @@ from shortlist.sources.base import Source
 from shortlist.store import db as store_db
 from shortlist.store import runs
 from shortlist_web.app import create_app
+from tests.fake_sources import waits_for_stop
 
 runner = CliRunner()
 
@@ -83,8 +84,11 @@ def david(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Profile:
 
 @pytest.fixture
 def two_sources(david: Profile, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Two sources; the person presses Stop while the first is finishing."""
-    built = [_source("alpha", 2, after=lambda: _stop_current(david.db_path)), _source("beta", 3)]
+    """Two sources at once; the person presses Stop while the first is finishing."""
+    built = [
+        _source("alpha", 2, after=lambda: _stop_current(david.db_path)),
+        waits_for_stop("beta", _raw),
+    ]
     monkeypatch.setattr(workers, "_build_sources", lambda _prefs: built)
     monkeypatch.setattr("shortlist.cli._build_sources", lambda _prefs: built)
 

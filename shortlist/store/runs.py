@@ -1,9 +1,15 @@
 """Saved history of fetch / rank / tailor runs, one per profile database.
 
 `recorded_run` wraps a run: it stores each progress line, captures WARNING+
-records from the `shortlist` loggers raised on the same thread (scraper
+records from the `shortlist` loggers raised by the run's own work (scraper
 failures like a LinkedIn 429 are only logged, never returned), and records
 the outcome. Only the last `KEEP_RUNS` runs are kept.
+
+"The run's own work" is the code running in the run's context: the thread
+that opened `recorded_run`, plus any worker thread started with a copy of
+that context (`contextvars.copy_context().run`), as a job search does for
+its sources. Another person's run in the same server has its own context,
+so its records never land in this run.
 
 Stopping a run is cooperative: threads can't be killed safely, so
 `request_cancel` sets a flag in the database (any process can) and the run
@@ -20,6 +26,7 @@ import threading
 import time
 from collections.abc import Generator
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -37,6 +44,10 @@ ACTIVE_WINDOW = timedelta(minutes=30)
 CANCEL_CHECK_INTERVAL = 1.0
 
 _COLUMNS = "id, kind, started_at, finished_at, status, summary, cancel_requested"
+
+# The run whose log the current code writes to; see the module docstring.
+# The Recorder itself, not the run id: two profiles' databases share run ids.
+_CURRENT_RUN: ContextVar[Recorder | None] = ContextVar("shortlist_current_run", default=None)
 
 
 class RunCancelled(Exception):  # noqa: N818 - reads as the outcome, like KeyboardInterrupt
@@ -226,23 +237,28 @@ def _close_stale_and_prune(db_path: Path, kind: str, current: int) -> None:
         )
 
 
-class _ThreadWarnings(logging.Handler):
-    """Store one thread's WARNING+ records, and INFO records marked as progress
-    (`logger.info(..., extra={"progress": True})`), into one run."""
+class _RunWarnings(logging.Handler):
+    """Store one run's WARNING+ records, and INFO records marked as progress
+    (`logger.info(..., extra={"progress": True})`), into that run.
 
-    def __init__(self, db_path: Path, run_id: int) -> None:
+    Records come from the run's own threads (see the module docstring).
+    It shares the run's `Recorder.log_lock`, so the run's log lines are
+    written one at a time whichever thread they come from.
+    """
+
+    def __init__(self, recorder: Recorder) -> None:
         super().__init__(level=logging.INFO)
-        self._db_path = db_path
-        self._run_id = run_id
-        self._thread = threading.get_ident()
+        self._recorder = recorder
 
     def emit(self, record: logging.LogRecord) -> None:
-        if record.thread != self._thread:
+        rec = self._recorder
+        if _CURRENT_RUN.get() is not rec:
             return
         if record.levelno < logging.WARNING and not getattr(record, "progress", False):
             return
         try:
-            log(self._db_path, self._run_id, record.getMessage(), record.levelname.lower())
+            with rec.log_lock:
+                log(rec.db_path, rec.run_id, record.getMessage(), record.levelname.lower())
         except Exception:  # noqa: BLE001 - logging must never break the run
             self.handleError(record)
 
@@ -255,9 +271,11 @@ class Recorder:
         self.run_id = run_id
         self.summary: str | None = None
         self._next_check = 0.0
+        self.log_lock = threading.Lock()
 
     def __call__(self, message: str) -> None:
-        log(self.db_path, self.run_id, message)
+        with self.log_lock:
+            log(self.db_path, self.run_id, message)
 
     def check_cancel(self, summary: str = "", *, force: bool = False) -> None:
         """Raise `RunCancelled(summary)` if someone asked this run to stop.
@@ -278,7 +296,8 @@ def recorded_run(db_path: Path, kind: str) -> Generator[Recorder]:
     run_id = start(db_path, kind)
     _close_stale_and_prune(db_path, kind, run_id)
     recorder = Recorder(db_path, run_id)
-    handler = _ThreadWarnings(db_path, run_id)
+    handler = _RunWarnings(recorder)
+    token = _CURRENT_RUN.set(recorder)
     shortlist_logger = logging.getLogger("shortlist")
     if shortlist_logger.getEffectiveLevel() > logging.INFO:
         # Let progress INFO records reach the handler; nothing prints them.
@@ -299,3 +318,4 @@ def recorded_run(db_path: Path, kind: str) -> Generator[Recorder]:
         finish(db_path, run_id, "ok", recorder.summary)
     finally:
         shortlist_logger.removeHandler(handler)
+        _CURRENT_RUN.reset(token)

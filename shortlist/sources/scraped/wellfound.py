@@ -81,6 +81,7 @@ def parse_search_html(html: str) -> list[RawJob]:
 
 class WellfoundSource(Source):
     name: ClassVar[str] = "wellfound"
+    browser: ClassVar[bool] = True
 
     def __init__(self, *, queries: list[str], rate_limit_seconds: float = 8.0):
         self._queries = queries
