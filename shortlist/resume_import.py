@@ -13,6 +13,8 @@ import zipfile
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 
+from shortlist.pdf_markdown import pdf_markdown
+
 MAX_RESUME_BYTES = 2 * 1024 * 1024
 # A resume runs a few thousand characters. This is generous headroom while
 # still refusing a small, highly compressible file (a zip/docx "bomb") that
@@ -106,7 +108,7 @@ def _from_pdf(data: bytes) -> str:
             fallback = _join_capped(_pdfium_pages(data), "\n\n")
             if _unreadable_count(fallback) < _unreadable_count(text):
                 text = fallback
-        return _UNREADABLE.sub("", text)
+        return pdf_markdown(_UNREADABLE.sub("", text))
     except UnsupportedResumeError:
         raise
     except Exception as exc:

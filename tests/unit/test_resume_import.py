@@ -93,7 +93,7 @@ def _pdf_with_small_caps_heading() -> bytes:
 
 def test_pdf_small_caps_heading_is_read_from_actual_text() -> None:
     """pypdf turns the NUL-mapped glyphs into NULs; the fallback must recover "Work"."""
-    assert extract_text(_pdf_with_small_caps_heading(), "resume.pdf") == "Work"
+    assert extract_text(_pdf_with_small_caps_heading(), "resume.pdf").removeprefix("# ") == "Work"
 
 
 def test_pdf_unreadable_characters_never_reach_the_text(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -101,7 +101,7 @@ def test_pdf_unreadable_characters_never_reach_the_text(monkeypatch: pytest.Monk
     import shortlist.resume_import as resume_import
 
     monkeypatch.setattr(resume_import, "_pdfium_pages", lambda data: iter(["W￾￾￾"]))
-    assert extract_text(_pdf_with_small_caps_heading(), "resume.pdf") == "W"
+    assert extract_text(_pdf_with_small_caps_heading(), "resume.pdf").removeprefix("# ") == "W"
 
 
 def test_docx_is_extracted() -> None:
