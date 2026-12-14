@@ -9,7 +9,7 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from shortlist import profiles
+from shortlist import paths, profiles
 from shortlist.models import RawJob
 from shortlist.store import db as store_db
 from shortlist_web.app import create_app
@@ -143,3 +143,25 @@ def test_saving_sources_with_next_start_returns_to_the_checklist(client: TestCli
         "/p/sam/sources", data={"on.hn_who_hiring": "on", "next": "start"}, follow_redirects=False
     )
     assert r.status_code == 303 and r.headers["location"] == "/p/sam/start"
+
+
+def _ai_step(page: str) -> str:
+    start = page.rindex("<li", 0, page.index("Connect AI (optional)"))
+    return page[start : page.index("</li>", start)]
+
+
+def test_missing_shared_config_keeps_the_ai_step_neutral(client: TestClient) -> None:
+    step = _ai_step(client.get("/p/sam/start").text)
+    assert 'class="step is-todo"' in step
+    assert "is-attention" not in step
+    assert "This step is for whoever set up Shortlist." in step
+    assert 'class="btn btn-quiet"' in step  # not dressed as the person's next move
+
+
+def test_unreadable_shared_config_marks_the_ai_step(client: TestClient) -> None:
+    cfg = paths.config_path()
+    cfg.parent.mkdir(parents=True, exist_ok=True)
+    cfg.write_text("anthropic: [broken")
+    step = _ai_step(client.get("/p/sam/start").text)
+    assert 'class="step is-attention"' in step
+    assert "can&#39;t be read" in step

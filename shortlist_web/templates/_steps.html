@@ -1,7 +1,8 @@
 {# Checklist pieces shared by the Getting started page and the Jobs card. #}
 
 {% macro step_action(step, primary=false) -%}
-{%- set cls = "btn-primary" if primary else "" -%}
+{#- The AI step is the operator's job, so it never looks like the person's next move. -#}
+{%- set cls = "btn-primary" if primary else ("btn-quiet" if step.key == "ai_key" else "") -%}
 {%- if step.state == "locked" -%}
 <button type="button" disabled{% if cls %} class="{{ cls }}"{% endif %}>{{ step.action_label }}</button>
 {%- elif step.state == "running" -%}
