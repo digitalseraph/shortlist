@@ -22,7 +22,32 @@ def get_env(request: Request) -> Environment:
     templates_dir: Path = request.app.state.templates_dir
     env = Environment(loader=FileSystemLoader(str(templates_dir)), autoescape=True)
     env.globals["highlighted"] = highlighted
+    env.filters["ago"] = ago
     return env
+
+
+def _plural(n: int, unit: str) -> str:
+    return f"{n} {unit}{'' if n == 1 else 's'} ago"
+
+
+def ago(when: datetime | None, now: datetime | None = None) -> str:
+    """How long ago, in words a person reads at a glance: "2 days ago"."""
+    if when is None:
+        return ""
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=UTC)
+    days = ((now or datetime.now(UTC)) - when).days
+    if days < 1:
+        return "today"
+    if days == 1:
+        return "yesterday"
+    if days < 14:
+        return _plural(days, "day")
+    if days < 60:
+        return _plural(days // 7, "week")
+    if days < 365:
+        return _plural(days // 30, "month")
+    return _plural(days // 365, "year")
 
 
 # Scores at or above this, on jobs that fit, get the highlighter. Cosine

@@ -14,7 +14,7 @@
     {% if not row.fits %}<span class="unfit-note">Hidden: doesn't match your preferences</span>{% endif %}
   </td>
   <td class="comp hide-sm">{{ pay }}</td>
-  <td class="hide-sm muted">{{ row.posted_display | replace("—", "") }}</td>
+  <td class="hide-sm muted posted">{% if row.posted_at %}<time datetime="{{ row.posted_at.isoformat() }}">{{ row.posted_at | ago }}</time>{% endif %}</td>
   <td><span class="badge status-{{ row.status }}">{{ row.status_display | capitalize }}</span></td>
   <td class="actions-cell hide-sm">
     <button type="button" class="btn-quiet btn-small" hx-post="/p/{{ active.slug }}/tailor/{{ row.id }}" hx-disabled-elt="this" hx-target="#toast" hx-swap="innerHTML">Tailor resume</button>

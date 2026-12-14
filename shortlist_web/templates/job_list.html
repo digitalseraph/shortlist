@@ -54,10 +54,16 @@
 </details>
 
 <script>
-  // "Select all" ticks every shown row. Delegated, so it survives table swaps.
+  // "Select all" ticks every shown row, and the AI double-check button is
+  // only usable while something is ticked. Delegated, so it survives table swaps.
   document.addEventListener("change", (e) => {
-    if (e.target.id !== "select-all") return;
-    document.querySelectorAll(".job-select").forEach((cb) => { cb.checked = e.target.checked; });
+    if (e.target.id === "select-all") {
+      document.querySelectorAll(".job-select").forEach((cb) => { cb.checked = e.target.checked; });
+    } else if (!e.target.classList.contains("job-select")) {
+      return;
+    }
+    const button = document.getElementById("rerank-selected");
+    if (button) button.disabled = !document.querySelector(".job-select:checked");
   });
 </script>
 {% endblock %}
