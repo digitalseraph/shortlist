@@ -39,9 +39,24 @@ def safe_description(text: str | None) -> Markup:
     return Markup(nh3.clean(text or "", tags=_DESCRIPTION_TAGS, attributes={"a": {"href"}}))
 
 
-def toast(request: Request, message: str, severity: str, *, code: int = 200) -> HTMLResponse:
-    """Render the `#toast` partial. Autoescaping keeps user-supplied text inert."""
-    html = get_env(request).get_template("_toast.html").render(message=message, severity=severity)
+def toast(
+    request: Request,
+    message: str,
+    severity: str,
+    *,
+    code: int = 200,
+    link: tuple[str, str] | None = None,
+) -> HTMLResponse:
+    """Render the `#toast` partial, with an optional (href, text) link to the fix.
+
+    Autoescaping keeps user-supplied text inert.
+    """
+    link_href, link_text = link or ("", "")
+    html = (
+        get_env(request)
+        .get_template("_toast.html")
+        .render(message=message, severity=severity, link_href=link_href, link_text=link_text)
+    )
     return HTMLResponse(html, status_code=code)
 
 

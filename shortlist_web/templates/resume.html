@@ -4,7 +4,7 @@
 {% set base = "/p/" ~ active.slug ~ "/resume" %}
 <h1>Resume - {{ active.display_name }}</h1>
 {% if note %}<p class="dim">{{ note }}</p>{% endif %}
-{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 
 {% if resumes %}
 <h2>Your resumes</h2>

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -104,3 +105,37 @@ def test_unfinished_run_of_same_kind_is_marked_interrupted(db: Path) -> None:
 
     statuses = {run.id: run.status for run in runs.list_runs(db)}
     assert statuses[stale] == "interrupted"
+
+
+def _backdate(db: Path, run_id: int, hours: int) -> None:
+    old = (datetime.now(UTC) - timedelta(hours=hours)).isoformat(timespec="seconds")
+    with store_db.connect(db) as conn:
+        conn.execute("UPDATE task_runs SET started_at = ? WHERE id = ?", (old, run_id))
+        conn.execute("UPDATE task_log SET at = ? WHERE run_id = ?", (old, run_id))
+
+
+def test_active_finds_a_running_run_of_that_kind(db: Path) -> None:
+    run_id = runs.start(db, "fetch")
+    found = runs.active(db, "fetch")
+    assert found is not None and found.id == run_id
+    assert runs.active(db, "rank") is None
+
+
+def test_active_ignores_finished_runs(db: Path) -> None:
+    run_id = runs.start(db, "fetch")
+    runs.finish(db, run_id, "ok", None)
+    assert runs.active(db, "fetch") is None
+
+
+def test_active_ignores_a_run_that_went_quiet_long_ago(db: Path) -> None:
+    """A run left "running" by a crash or restart must not block forever."""
+    run_id = runs.start(db, "fetch")
+    _backdate(db, run_id, hours=3)
+    assert runs.active(db, "fetch") is None
+
+
+def test_active_counts_a_recent_log_line_as_a_sign_of_life(db: Path) -> None:
+    run_id = runs.start(db, "fetch")
+    _backdate(db, run_id, hours=3)
+    runs.log(db, run_id, "still going")
+    assert runs.active(db, "fetch") is not None

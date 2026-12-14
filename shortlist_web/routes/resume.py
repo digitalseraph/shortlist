@@ -26,7 +26,7 @@ from shortlist.resume_export import (
 from shortlist.resume_import import MAX_RESUME_BYTES, UnsupportedResumeError, extract_text
 from shortlist.resumes import ResumeError
 from shortlist.tailor.pdf import PandocMissingError, PandocRenderError
-from shortlist_web.routes._shared import get_env, page_context, profile_dep, toast
+from shortlist_web.routes._shared import get_env, page_context, profile_dep
 
 router = APIRouter()
 
@@ -85,9 +85,11 @@ def _name_or_404(name: str) -> str:
 def _error(
     request: Request,
     profile: Profile,
-    exc: ResumeError,
+    exc: Exception,
     name: str | None = None,
     text: str | None = None,
+    *,
+    code: int = 400,
 ) -> HTMLResponse:
     """Re-show resume `name` with the problem, writing nothing.
 
@@ -100,7 +102,7 @@ def _error(
         name = profile.active_resume
     if text is None:
         text = _saved_text(profile, name)
-    return _render(request, profile, name, text, error=str(exc), code=400)
+    return _render(request, profile, name, text, error=str(exc), code=code)
 
 
 @router.get("/resume", response_class=HTMLResponse)
@@ -136,7 +138,7 @@ def upload_resume(
     try:
         text = extract_text(data, file.filename or "")
     except UnsupportedResumeError as exc:
-        return toast(request, str(exc), "error", code=400)
+        return _error(request, profile, exc, resume)
     # The uploaded filename is never used to build a path.
     profile.original_resume_path.parent.mkdir(parents=True, exist_ok=True)
     profile.original_resume_path.write_bytes(data)
@@ -165,9 +167,9 @@ def export_resume_file(
     except ResumeMissingError as exc:
         raise HTTPException(status_code=404, detail="save a resume first") from exc
     except PandocMissingError as exc:
-        return toast(request, str(exc), "error", code=503)
+        return _error(request, profile, exc, name, code=503)
     except PandocRenderError as exc:
-        return toast(request, str(exc), "error", code=500)
+        return _error(request, profile, exc, name, code=500)
     # The active resume is the one you send out, so its download keeps the
     # plain name even though it has its own file on disk.
     download_as = resumes.MAIN if name == profile.active_resume else name

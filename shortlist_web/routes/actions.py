@@ -3,16 +3,20 @@
 from __future__ import annotations
 
 import os
-from pathlib import Path
+import threading
+from collections.abc import Callable
 from typing import Any
 
+import yaml
 from fastapi import APIRouter, BackgroundTasks, Depends, Form, Request
 from fastapi.responses import HTMLResponse
 
 from shortlist import paths
-from shortlist.config import Config, load_config, load_prefs
+from shortlist.config import Config, Prefs, load_config, load_prefs
 from shortlist.profiles import Profile
+from shortlist.sources import catalog
 from shortlist.store import db as store_db
+from shortlist.store import runs
 from shortlist_tui.workers import fetch_all, rank_all, rerank_selected, tailor_one
 from shortlist_web.routes._shared import get_env, profile_dep, toast
 
@@ -32,96 +36,66 @@ def _append_log(app: Any, slug: str, entry: str) -> None:
         app.state.task_log = log[-_LOG_MAX:]
 
 
-# ---------------------------------------------------------------------------
-# Background task wrappers — catch all exceptions, log result string
-#
-# Every wrapper below takes its profile's `slug`/`db_path`/etc. as plain
-# arguments captured by the request handler at enqueue time. None of them may
-# re-resolve a profile (e.g. via `profiles.resolve()`) once running: the
-# active profile can change between enqueue and execution, and a background
-# task must always finish against the person it started for.
-# ---------------------------------------------------------------------------
-
-
 def _progress(app: Any, slug: str) -> Any:
     """Build a progress callback that tags each message with the profile."""
     return lambda msg: _append_log(app, slug, msg)
 
 
-def _run_fetch(app: Any, slug: str, db_path: Path, prefs: Any) -> None:
+# ---------------------------------------------------------------------------
+# Run guard: one run of each kind per person at a time
+# ---------------------------------------------------------------------------
+
+# Names for "already running" messages.
+_RUN_NAMES = {
+    "fetch": "A job search",
+    "rank": "Scoring",
+    "rerank": "An AI double-check",
+    "tailor": "Tailoring",
+}
+
+_CLAIM_LOCK = threading.Lock()
+
+
+def _claim(app: Any, profile: Profile, kind: str) -> bool:
+    """Reserve `kind` for this person, or return False if one is already going.
+
+    The in-process set closes the gap between this check and the background
+    task writing its run row; `runs.active` also sees TUI and CLI runs.
+    """
+    key = (profile.slug, kind)
+    with _CLAIM_LOCK:
+        claims: set[tuple[str, str]] = app.state.run_claims
+        if key in claims or runs.active(profile.db_path, kind) is not None:
+            return False
+        claims.add(key)
+        return True
+
+
+def _release(app: Any, slug: str, kind: str) -> None:
+    with _CLAIM_LOCK:
+        app.state.run_claims.discard((slug, kind))
+
+
+def _busy(request: Request, profile: Profile, kind: str) -> HTMLResponse:
+    name = _RUN_NAMES[kind]
+    message = f"{name} is already running for {profile.display_name}. Wait for it to finish."
+    return toast(request, message, "error", code=409, link=(f"/p/{profile.slug}/logs", "See log"))
+
+
+def _in_background(app: Any, slug: str, kind: str, label: str, work: Callable[[], str]) -> None:
+    """Run `work` after the response, log its outcome and free the run guard.
+
+    `work` closes over the profile's slug, paths and settings captured by the
+    request handler at enqueue time. It must never re-resolve a profile (e.g.
+    via `profiles.resolve()`): the active profile can change before it runs,
+    and a background task must finish against the person it started for.
+    """
     try:
-        result = fetch_all(db_path, prefs, progress=_progress(app, slug))
-        _append_log(app, slug, f"fetch done: {result}")
-    except Exception as exc:  # noqa: BLE001
-        _append_log(app, slug, f"fetch error: {exc}")
-
-
-def _run_rank(
-    app: Any, slug: str, db_path: Path, cfg: Any, prefs: Any, resume: Path, client: Any
-) -> None:
-    try:
-        result = rank_all(
-            db_path,
-            cfg=cfg,
-            prefs=prefs,
-            resume_path=resume,
-            anthropic_client=client,
-            progress=_progress(app, slug),
-        )
-        _append_log(app, slug, f"rank done: {result}")
-    except Exception as exc:  # noqa: BLE001
-        _append_log(app, slug, f"rank error: {exc}")
-
-
-def _run_rerank_selected(
-    app: Any,
-    slug: str,
-    db_path: Path,
-    job_ids: list[int],
-    cfg: Any,
-    prefs: Any,
-    resume: Path,
-    client: Any,
-) -> None:
-    try:
-        result = rerank_selected(
-            db_path,
-            job_ids,
-            cfg=cfg,
-            prefs=prefs,
-            resume_path=resume,
-            anthropic_client=client,
-            progress=_progress(app, slug),
-        )
-        _append_log(app, slug, f"rerank done: {result}")
-    except Exception as exc:  # noqa: BLE001
-        _append_log(app, slug, f"rerank error: {exc}")
-
-
-def _run_tailor(
-    app: Any,
-    slug: str,
-    db_path: Path,
-    job_id: int,
-    cfg: Any,
-    prefs: Any,
-    resume: Path,
-    output_root: Path,
-    client: Any,
-) -> None:
-    try:
-        result = tailor_one(
-            db_path,
-            job_id,
-            cfg=cfg,
-            prefs=prefs,
-            resume_path=resume,
-            output_root=output_root,
-            anthropic_client=client,
-        )
-        _append_log(app, slug, f"tailor {job_id}: {result}")
-    except Exception as exc:  # noqa: BLE001
-        _append_log(app, slug, f"tailor {job_id} error: {exc}")
+        _append_log(app, slug, f"{label} done: {work()}")
+    except Exception as exc:  # noqa: BLE001 - logged for the person to see
+        _append_log(app, slug, f"{label} error: {exc}")
+    finally:
+        _release(app, slug, kind)
 
 
 def _config_or_toast(request: Request) -> Config | HTMLResponse:
@@ -143,6 +117,20 @@ def _config_or_toast(request: Request) -> Config | HTMLResponse:
     return load_config(cfg_path)
 
 
+def _prefs_or_toast(request: Request, profile: Profile) -> Prefs | HTMLResponse:
+    """The person's prefs, or a 400 toast linking to Settings when they won't load."""
+    try:
+        return load_prefs(profile.prefs_path)
+    except (OSError, ValueError, yaml.YAMLError) as exc:  # ValidationError is a ValueError
+        return toast(
+            request,
+            f"Your preferences could not be loaded ({exc}). Fix them under Settings.",
+            "error",
+            code=400,
+            link=(f"/p/{profile.slug}/settings", "Open settings"),
+        )
+
+
 # ---------------------------------------------------------------------------
 # Routes
 # ---------------------------------------------------------------------------
@@ -154,9 +142,51 @@ def fetch(
     request: Request,
     profile: Profile = Depends(profile_dep),
 ) -> HTMLResponse:
-    prefs = load_prefs(profile.prefs_path)
-    background.add_task(_run_fetch, request.app, profile.slug, profile.db_path, prefs)
+    prefs = _prefs_or_toast(request, profile)
+    if isinstance(prefs, HTMLResponse):
+        return prefs
+    if not any(catalog.is_enabled(prefs, info) for info in catalog.built()):
+        return toast(
+            request,
+            "No job sources are switched on, so there is nothing to search.",
+            "error",
+            code=400,
+            link=(f"/p/{profile.slug}/sources", "Choose sources"),
+        )
+    if not _claim(request.app, profile, "fetch"):
+        return _busy(request, profile, "fetch")
+    app, slug, db_path = request.app, profile.slug, profile.db_path
+    background.add_task(
+        _in_background,
+        app,
+        slug,
+        "fetch",
+        "fetch",
+        lambda: fetch_all(db_path, prefs, progress=_progress(app, slug)),
+    )
     return toast(request, "fetch started", "info")
+
+
+def _paid_setup(
+    request: Request, profile: Profile, *, need_key: bool = True
+) -> tuple[Config, Prefs, Any] | HTMLResponse:
+    """Config, prefs and (if `need_key`) an Anthropic client, or a toast naming the gap."""
+    cfg = _config_or_toast(request)
+    if isinstance(cfg, HTMLResponse):
+        return cfg
+    prefs = _prefs_or_toast(request, profile)
+    if isinstance(prefs, HTMLResponse):
+        return prefs
+    if not profile.resume_path.exists():
+        return toast(request, f"resume not found at {profile.resume_path}", "error", code=400)
+    if not need_key:
+        return cfg, prefs, None
+    key = os.environ.get(cfg.anthropic.key_env_var, "")
+    if not key:
+        return toast(request, f"{cfg.anthropic.key_env_var} not set", "error", code=400)
+    from anthropic import Anthropic
+
+    return cfg, prefs, Anthropic(api_key=key)
 
 
 @router.post("/rank", response_class=HTMLResponse)
@@ -169,23 +199,27 @@ def rank(
     """Run the ranking pipeline. mode='llm' uses Claude; 'no-llm' is cosine-only."""
     if mode not in ("llm", "no-llm"):
         return toast(request, f"invalid mode: {mode}", "error", code=400)
-    cfg = _config_or_toast(request)
-    if isinstance(cfg, HTMLResponse):
-        return cfg
-    prefs = load_prefs(profile.prefs_path)
-    resume = profile.resume_path
-    if not resume.exists():
-        return toast(request, f"resume not found at {resume}", "error", code=400)
-    client = None
-    if mode == "llm":
-        key = os.environ.get(cfg.anthropic.key_env_var, "")
-        if not key:
-            return toast(request, f"{cfg.anthropic.key_env_var} not set", "error", code=400)
-        from anthropic import Anthropic
-
-        client = Anthropic(api_key=key)
+    setup = _paid_setup(request, profile, need_key=mode == "llm")
+    if isinstance(setup, HTMLResponse):
+        return setup
+    cfg, prefs, client = setup
+    if not _claim(request.app, profile, "rank"):
+        return _busy(request, profile, "rank")
+    app, slug, db_path, resume = request.app, profile.slug, profile.db_path, profile.resume_path
     background.add_task(
-        _run_rank, request.app, profile.slug, profile.db_path, cfg, prefs, resume, client
+        _in_background,
+        app,
+        slug,
+        "rank",
+        "rank",
+        lambda: rank_all(
+            db_path,
+            cfg=cfg,
+            prefs=prefs,
+            resume_path=resume,
+            anthropic_client=client,
+            progress=_progress(app, slug),
+        ),
     )
     label = "rank started (LLM)" if client else "rank started (cosine only)"
     return toast(request, label, "info")
@@ -201,30 +235,31 @@ def rank_selected(
     """LLM-rerank the user's checkbox selection from the job list."""
     if not job_ids:
         return toast(request, "no jobs selected", "error", code=400)
-    cfg = _config_or_toast(request)
-    if isinstance(cfg, HTMLResponse):
-        return cfg
-    prefs = load_prefs(profile.prefs_path)
-    resume = profile.resume_path
-    if not resume.exists():
-        return toast(request, f"resume not found at {resume}", "error", code=400)
-    key = os.environ.get(cfg.anthropic.key_env_var, "")
-    if not key:
-        return toast(request, f"{cfg.anthropic.key_env_var} not set", "error", code=400)
-    from anthropic import Anthropic
-
+    setup = _paid_setup(request, profile)
+    if isinstance(setup, HTMLResponse):
+        return setup
+    cfg, prefs, client = setup
+    if not _claim(request.app, profile, "rerank"):
+        return _busy(request, profile, "rerank")
+    app, slug, db_path, resume = request.app, profile.slug, profile.db_path, profile.resume_path
+    ids = list(job_ids)
     background.add_task(
-        _run_rerank_selected,
-        request.app,
-        profile.slug,
-        profile.db_path,
-        list(job_ids),
-        cfg,
-        prefs,
-        resume,
-        Anthropic(api_key=key),
+        _in_background,
+        app,
+        slug,
+        "rerank",
+        "rerank",
+        lambda: rerank_selected(
+            db_path,
+            ids,
+            cfg=cfg,
+            prefs=prefs,
+            resume_path=resume,
+            anthropic_client=client,
+            progress=_progress(app, slug),
+        ),
     )
-    return toast(request, f"reranking {len(job_ids)} job(s)…", "info")
+    return toast(request, f"reranking {len(ids)} job(s)…", "info")
 
 
 @router.post("/tailor/{job_id}", response_class=HTMLResponse)
@@ -234,29 +269,33 @@ def tailor(
     request: Request,
     profile: Profile = Depends(profile_dep),
 ) -> HTMLResponse:
-    cfg = _config_or_toast(request)
-    if isinstance(cfg, HTMLResponse):
-        return cfg
-    prefs = load_prefs(profile.prefs_path)
-    resume = profile.resume_path
-    if not resume.exists():
-        return toast(request, f"resume not found at {resume}", "error", code=400)
-    key = os.environ.get(cfg.anthropic.key_env_var, "")
-    if not key:
-        return toast(request, f"{cfg.anthropic.key_env_var} not set", "error", code=400)
-    from anthropic import Anthropic
-
-    background.add_task(
-        _run_tailor,
-        request.app,
+    setup = _paid_setup(request, profile)
+    if isinstance(setup, HTMLResponse):
+        return setup
+    cfg, prefs, client = setup
+    if not _claim(request.app, profile, "tailor"):
+        return _busy(request, profile, "tailor")
+    slug, db_path, resume, out = (
         profile.slug,
         profile.db_path,
-        job_id,
-        cfg,
-        prefs,
-        resume,
+        profile.resume_path,
         profile.output_dir,
-        Anthropic(api_key=key),
+    )
+    background.add_task(
+        _in_background,
+        request.app,
+        slug,
+        "tailor",
+        f"tailor {job_id}",
+        lambda: tailor_one(
+            db_path,
+            job_id,
+            cfg=cfg,
+            prefs=prefs,
+            resume_path=resume,
+            output_root=out,
+            anthropic_client=client,
+        ),
     )
     return toast(request, f"tailoring job {job_id}…", "info")
 

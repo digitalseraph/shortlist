@@ -13,12 +13,16 @@ import threading
 from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from shortlist.store.db import connect, migrate
 
 KEEP_RUNS = 100
+
+# A run still marked "running" with no new line for this long died with its
+# process (crash, restart), so it no longer blocks a new run of its kind.
+ACTIVE_WINDOW = timedelta(minutes=30)
 
 
 @dataclass(frozen=True)
@@ -79,6 +83,29 @@ def list_runs(db_path: Path, limit: int = KEEP_RUNS) -> list[Run]:
             (limit,),
         ).fetchall()
     return [Run(*row) for row in rows]
+
+
+def active(db_path: Path, kind: str) -> Run | None:
+    """The newest `kind` run that is still going, or None.
+
+    Any process (web, TUI, CLI) can be running it; the database is the one
+    place they all write to.
+    """
+    migrate(db_path)
+    with connect(db_path) as conn:
+        row = conn.execute(
+            "SELECT id, kind, started_at, finished_at, status, summary, "
+            "       COALESCE((SELECT MAX(at) FROM task_log WHERE run_id = r.id), started_at) "
+            "FROM task_runs r WHERE kind = ? AND status = 'running' "
+            "ORDER BY id DESC LIMIT 1",
+            (kind,),
+        ).fetchone()
+    if row is None:
+        return None
+    last_seen = datetime.fromisoformat(row[6])
+    if datetime.now(UTC) - last_seen > ACTIVE_WINDOW:
+        return None
+    return Run(*row[:6])
 
 
 def lines(db_path: Path, run_id: int) -> list[Line]:

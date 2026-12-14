@@ -61,6 +61,7 @@
   </label>
   <button
     hx-post="/p/{{ active.slug }}/rank/selected"
+    hx-disabled-elt="this"
     hx-include=".job-select:checked"
     hx-target="#toast"
     hx-swap="innerHTML"

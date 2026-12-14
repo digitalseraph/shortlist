@@ -76,6 +76,9 @@ def test_fetch_writes_to_the_url_profile_not_the_env_active_one(
     """
     david = profiles.create("david", "David")
     alex = profiles.create("alex", "Alex")
+    # Fetch refuses to start with no source switched on.
+    prefs = david.prefs_path.read_text().replace("hn_enabled: false", "hn_enabled: true")
+    david.prefs_path.write_text(prefs)
 
     def fake_fetch_all(db_path: Path, prefs: object, *, progress: object = None) -> str:
         # Prove which db this background run actually touched.

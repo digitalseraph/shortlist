@@ -35,6 +35,8 @@ def create_app() -> FastAPI:
 
     # In-memory task log; capped in routes/actions.py
     app.state.task_log = []
+    # (slug, kind) of runs this process has started and not yet finished.
+    app.state.run_claims = set()
 
     # Resolve bundled template + static directories via importlib.resources
     pkg = _ir.files("shortlist_web")

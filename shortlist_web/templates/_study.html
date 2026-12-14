@@ -9,7 +9,7 @@
   <span class="htmx-indicator dim">Asking Claude…</span>
 
   {% if study_error %}
-  <div class="toast error">{{ study_error }}</div>
+  <div class="toast error" role="alert">{{ study_error }}</div>
   {% endif %}
 
   {% if study %}

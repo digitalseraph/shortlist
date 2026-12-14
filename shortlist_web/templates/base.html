@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Shortlist{% endblock %}</title>
   <link rel="stylesheet" href="/static/style.css">
-  <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+  <script src="/static/htmx.min.js"></script>
   <script>
     // HTMX 2.x by default refuses to swap 4xx/5xx responses, so error toasts
     // disappear silently. Tell it to swap on any HTTP error so the user sees
@@ -30,7 +30,7 @@
       <a href="/p/{{ active.slug }}/settings">Settings</a>
       <a href="/p/{{ active.slug }}/logs">Logs</a>
     </nav>
-    <select class="profile-switcher" onchange="location.href=this.value">
+    <select class="profile-switcher" aria-label="Person" onchange="location.href=this.value">
       {% for p in all_profiles %}
       <option value="/p/{{ p.slug }}{{ switch_suffix }}" {% if p.slug == active.slug %}selected{% endif %}>
         {{ p.display_name }}
@@ -39,8 +39,8 @@
       <option value="/profiles">Manage people…</option>
     </select>
     <div class="actions">
-      <button hx-post="/p/{{ active.slug }}/fetch" hx-target="#toast" hx-swap="innerHTML">Fetch</button>
-      <button hx-post="/p/{{ active.slug }}/rank?mode=no-llm" hx-target="#toast" hx-swap="innerHTML"
+      <button hx-post="/p/{{ active.slug }}/fetch" hx-disabled-elt="this" hx-target="#toast" hx-swap="innerHTML">Fetch</button>
+      <button hx-post="/p/{{ active.slug }}/rank?mode=no-llm" hx-disabled-elt="this" hx-target="#toast" hx-swap="innerHTML"
               title="cosine score every job — free">Rank All</button>
       <button hx-post="/p/{{ active.slug }}/jobs/purge-untailored"
               hx-target="#toast" hx-swap="innerHTML"
@@ -49,7 +49,7 @@
               title="keep tailored jobs only — destructive">Purge Untailored</button>
     </div>
   </header>
-  <div id="toast"></div>
+  <div id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
   <div id="status-feed" hx-get="/p/{{ active.slug }}/status" hx-trigger="load, every 2s" hx-swap="innerHTML"></div>
   <main>{% block content %}{% endblock %}</main>
 </body>

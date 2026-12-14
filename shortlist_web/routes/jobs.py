@@ -26,7 +26,6 @@ from shortlist_web.routes._shared import (
     page_context,
     profile_dep,
     safe_description,
-    toast,
 )
 
 router = APIRouter()
@@ -141,6 +140,12 @@ def job_list(
 def job_detail(
     request: Request, job_id: int, profile: Profile = Depends(profile_dep)
 ) -> HTMLResponse:
+    return _render_detail(request, profile, job_id)
+
+
+def _render_detail(
+    request: Request, profile: Profile, job_id: int, *, error: str = "", code: int = 200
+) -> HTMLResponse:
     jobs = [j for j in store_db.list_jobs(profile.db_path) if j.id == job_id]
     if not jobs:
         raise HTTPException(404, "job not found")
@@ -163,11 +168,12 @@ def job_detail(
                 flags=job_flags(job),
                 materials=materials,
                 allowed_next=sorted(allowed_next(job.status)),
+                error=error,
                 **_study_context(profile, job_id),
             )
         )
     )
-    return HTMLResponse(html)
+    return HTMLResponse(html, status_code=code)
 
 
 def _study_context(profile: Profile, job_id: int) -> dict[str, object]:
@@ -228,7 +234,7 @@ def track_status(
     try:
         apply_status(profile.db_path, job_id, status)
     except InvalidStatusTransitionError as e:
-        return toast(request, str(e), "error", code=400)
+        return _render_detail(request, profile, job_id, error=str(e), code=400)
     except ValueError as e:
-        return toast(request, str(e), "error", code=404)
+        raise HTTPException(404, str(e)) from e
     return RedirectResponse(f"/p/{profile.slug}/job/{job_id}", status_code=303)
