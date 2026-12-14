@@ -177,3 +177,38 @@ def test_bad_site_line_is_skipped_with_warning(caplog: pytest.LogCaptureFixture)
         src = WorkdaySource(["https://boards.greenhouse.io/acme"], ["epic"], delay_s=0)
     assert list(src.fetch(since=None)) == []
     assert "not a Workday career-site URL" in caplog.text
+
+
+@respx.mock
+def test_title_filter_skips_detail_calls_for_titles_that_cannot_fit() -> None:
+    """A fuzzy Workday search (PACS also finds PACU) must not cost a detail call per miss."""
+    _mock_wellstar()
+
+    src = WorkdaySource([WELLSTAR], ["epic"], delay_s=0, title_filter=lambda t: "Analyst" in t)
+    out = list(src.fetch(since=None))
+
+    assert [j.external_id for j in out] == ["wellstar:JR-82078", "wellstar:JR-63692"]
+    get_calls = [c for c in respx.calls if c.request.method == "GET"]
+    assert len(get_calls) == 2  # the Director posting never got a detail call
+
+
+@respx.mock
+def test_failed_search_skips_only_that_query() -> None:
+    """A rate-limited search page drops one query, not the whole site."""
+    search = respx.post(f"{API}/jobs").mock(
+        side_effect=[
+            httpx.Response(429),
+            httpx.Response(429),
+            httpx.Response(429),
+            httpx.Response(429),  # "epic" gives up after 4 tries
+            httpx.Response(200, json=_load("search_page2.json") | {"total": 1}),
+        ]
+    )
+    respx.get(url__regex=rf"{API}/job/.*").mock(
+        return_value=httpx.Response(200, json=_load("detail_JR-63692.json"))
+    )
+
+    out = list(WorkdaySource([WELLSTAR], ["epic", "beaker"], delay_s=0).fetch(since=None))
+
+    assert search.call_count == 5
+    assert [j.external_id for j in out] == ["wellstar:JR-63692"]

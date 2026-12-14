@@ -24,7 +24,7 @@ import html
 import logging
 import re
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, ClassVar
@@ -199,7 +199,9 @@ def _retry_wait(state: RetryCallState) -> float:
         try:
             return min(float(exc.response.headers.get("Retry-After", "")), _MAX_RETRY_AFTER_S)
         except ValueError:
-            return _RATE_LIMIT_WAIT_S
+            # 15, 30, 60 s: a flat 15 s kept hitting Wellstar's limit (2026-12-14).
+            wait: float = _RATE_LIMIT_WAIT_S * 2 ** (state.attempt_number - 1)
+            return min(wait, _MAX_RETRY_AFTER_S)
     return float(_backoff(state))
 
 
@@ -256,6 +258,7 @@ class WorkdaySource(Source):
         max_pages: int = 3,
         delay_s: float = 2.0,
         client: WorkdayClient | None = None,
+        title_filter: Callable[[str], bool] | None = None,
     ):
         self._sites: list[WorkdaySite] = []
         for line in sites:
@@ -267,6 +270,9 @@ class WorkdaySource(Source):
         self._max_pages = max_pages
         self._delay_s = delay_s
         self._client = client or WorkdayClient()
+        # Skips the detail call for titles that could never pass the person's
+        # filter: Workday's search is fuzzy (PACS also finds PACU nursing jobs).
+        self._title_filter = title_filter
         self._requested = False
 
     def _pause(self) -> None:
@@ -292,17 +298,25 @@ class WorkdaySource(Source):
         seen: set[tuple[str, str]],
     ) -> Iterator[RawJob]:
         for query in self._queries:
-            for posting in self._search_all(site, query):
-                key = (site.host, posting["externalPath"])
-                if key in seen:
-                    continue
-                seen.add(key)
-                listed = parse_posted_on(posting.get("postedOn"), now)
-                if since and listed and listed < since:
-                    continue  # skip the detail call for postings already too old
-                job = self._fetch_detail(site, posting, now)
-                if job:
-                    yield job
+            try:
+                for posting in self._search_all(site, query):
+                    key = (site.host, posting["externalPath"])
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    if self._title_filter and not self._title_filter(posting.get("title") or ""):
+                        continue
+                    listed = parse_posted_on(posting.get("postedOn"), now)
+                    if since and listed and listed < since:
+                        continue  # skip the detail call for postings already too old
+                    job = self._fetch_detail(site, posting, now)
+                    if job:
+                        yield job
+            except (httpx.HTTPError, ValueError, KeyError) as e:
+                # One failed search (often a 429) costs that query, not the site.
+                logger.warning(
+                    "workday search %r failed for %s/%s: %s", query, site.host, site.site, e
+                )
 
     def _search_all(self, site: WorkdaySite, query: str) -> Iterator[dict[str, Any]]:
         offset, total = 0, None

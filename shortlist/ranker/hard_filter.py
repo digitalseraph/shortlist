@@ -24,6 +24,21 @@ def _ci_any(needles: list[str], haystack: str) -> bool:
     return any(n.lower() in h for n in needles if n)
 
 
+def title_may_fit(title: str, prefs: Prefs) -> bool:
+    """Could a job with this title pass `passes`, before its description is known?
+
+    Sources use it to skip fetching details for postings that would only be
+    hidden. With description keywords set, any title may still fit.
+    """
+    if _ci_any(prefs.exclude_keywords, title):
+        return False
+    if prefs.seniority and not _ci_any(prefs.seniority, title):
+        return False  # the seniority gate reads only the title
+    if not prefs.titles or prefs.description_keywords:
+        return True
+    return _ci_any(prefs.titles, title) or _ci_any(prefs.seniority, title)
+
+
 def passes(job: Job, prefs: Prefs) -> bool:
     title = job.title or ""
     desc = job.description_md or ""

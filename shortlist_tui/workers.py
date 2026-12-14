@@ -15,6 +15,7 @@ from typing import Any
 from shortlist import paths
 from shortlist.config import Config, Prefs, load_config
 from shortlist.ranker.embeddings import EmbeddingService
+from shortlist.ranker.hard_filter import title_may_fit
 from shortlist.ranker.llm_rerank import LLMReranker
 from shortlist.ranker.pipeline import rerank_jobs, run_pipeline
 from shortlist.sources.ats.applitrack import AppliTrackSource
@@ -106,7 +107,13 @@ def _build_sources(prefs: Prefs) -> list[Source]:
             USAJobsSource(queries=prefs.usajobs_queries, locations=prefs.search_locations)
         )
     if prefs.workday_sites and prefs.workday_queries:
-        sources.append(WorkdaySource(prefs.workday_sites, prefs.workday_queries))
+        sources.append(
+            WorkdaySource(
+                prefs.workday_sites,
+                prefs.workday_queries,
+                title_filter=lambda title: title_may_fit(title, prefs),
+            )
+        )
     if prefs.icims_portals and prefs.icims_queries:
         sources.append(IcimsSource(prefs.icims_portals, prefs.icims_queries))
     if prefs.adzuna_queries:

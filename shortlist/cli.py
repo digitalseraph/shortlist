@@ -23,6 +23,7 @@ from rich.table import Table
 from shortlist import budget, paths, profiles
 from shortlist.config import DEFAULT_CONFIG_YAML, Config, Prefs, load_prefs
 from shortlist.envfile import load_env_files
+from shortlist.ranker.hard_filter import title_may_fit
 from shortlist.sources.ats.applitrack import AppliTrackSource
 from shortlist.sources.ats.ashby import AshbySource
 from shortlist.sources.ats.greenhouse import GreenhouseSource
@@ -295,7 +296,13 @@ def _build_sources(prefs: Prefs) -> list[Source]:
             USAJobsSource(queries=prefs.usajobs_queries, locations=prefs.search_locations)
         )
     if prefs.workday_sites and prefs.workday_queries:
-        sources.append(WorkdaySource(prefs.workday_sites, prefs.workday_queries))
+        sources.append(
+            WorkdaySource(
+                prefs.workday_sites,
+                prefs.workday_queries,
+                title_filter=lambda title: title_may_fit(title, prefs),
+            )
+        )
     if prefs.icims_portals and prefs.icims_queries:
         sources.append(IcimsSource(prefs.icims_portals, prefs.icims_queries))
     if prefs.adzuna_queries:

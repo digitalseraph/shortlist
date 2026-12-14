@@ -150,3 +150,20 @@ def test_local_site_tags_job_locations() -> None:
     now = datetime(2026, 12, 13, tzinfo=UTC)
     raw = _normalize(site, posting, info, now=now)
     assert raw.location == f"Kennestone Hospital {LOCAL_EMPLOYER_TAG}"
+
+
+def test_rate_limit_wait_grows_without_retry_after() -> None:
+    import httpx
+    from tenacity import RetryCallState
+
+    from shortlist.sources.ats.workday import _retry_wait
+
+    def state(attempt: int) -> RetryCallState:
+        s = RetryCallState(retry_object=None, fn=None, args=(), kwargs={})  # type: ignore[arg-type]
+        s.attempt_number = attempt
+        req = httpx.Request("POST", "https://x.wd1.myworkdayjobs.com/wday/cxs/x/y/jobs")
+        err = httpx.HTTPStatusError("429", request=req, response=httpx.Response(429, request=req))
+        s.set_exception((type(err), err, None))
+        return s
+
+    assert [_retry_wait(state(n)) for n in (1, 2, 3, 4)] == [15.0, 30.0, 60.0, 60.0]

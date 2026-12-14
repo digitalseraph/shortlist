@@ -158,3 +158,15 @@ def test_description_keyword_does_not_bypass_location():
 def test_description_keywords_default_empty_and_stripped():
     assert _prefs().description_keywords == []
     assert _prefs(description_keywords=[" PACS ", ""]).description_keywords == ["PACS"]
+
+
+def test_title_may_fit_mirrors_the_title_gate():
+    from shortlist.ranker.hard_filter import title_may_fit
+
+    prefs = _prefs(titles=["PACS"], seniority=[], exclude_keywords=["Nurse"])
+    assert title_may_fit("PACS Administrator", prefs) is True
+    assert title_may_fit("RN PACU - Nights", prefs) is False
+    assert title_may_fit("PACS Nurse Liaison", prefs) is False  # excluded word in title
+    # With description keywords the description decides, so every title stays in play.
+    keyword_prefs = _prefs(titles=["PACS"], seniority=[], description_keywords=["Radiant"])
+    assert title_may_fit("Systems Analyst III", keyword_prefs) is True
