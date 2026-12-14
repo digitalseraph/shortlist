@@ -98,10 +98,21 @@ def set_active(profile: Profile, name: str) -> None:
     if not path_for(profile, name).exists():
         raise ResumeError(f"no resume named {name!r}")
     meta_path = _dir(profile) / "profile.yaml"
-    meta = yaml.safe_load(meta_path.read_text()) if meta_path.exists() else None
+    try:
+        meta = yaml.safe_load(meta_path.read_text()) if meta_path.exists() else None
+    except yaml.YAMLError as exc:
+        raise ResumeError(f"can't read {meta_path}; fix its YAML first: {exc}") from exc
     meta = meta if isinstance(meta, dict) else {}
     meta["active_resume"] = name
-    meta_path.write_text(yaml.safe_dump(meta, sort_keys=False))
+    # Write a temp file then swap it in, so a failed write never leaves a
+    # half-written profile.yaml behind.
+    tmp = meta_path.with_name(f".{meta_path.name}.tmp")
+    tmp.write_text(yaml.safe_dump(meta, sort_keys=False))
+    try:
+        tmp.replace(meta_path)
+    except OSError:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def save(profile: Profile, name: str, text: str, *, new: bool = False) -> Path:

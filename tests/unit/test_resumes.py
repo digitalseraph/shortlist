@@ -63,6 +63,36 @@ def test_set_active_moves_resume_path_and_keeps_other_keys(prof: profiles.Profil
     assert meta == {"display_name": "Samantha Cooper", "active_resume": "v2"}
 
 
+def test_set_active_on_malformed_profile_yaml_raises_resume_error(
+    prof: profiles.Profile,
+) -> None:
+    resumes.save(prof, "v2", "two")
+    meta = _data(prof) / "profile.yaml"
+    meta.write_text("display_name: [unclosed\n")
+    with pytest.raises(ResumeError, match="profile.yaml"):
+        resumes.set_active(prof, "v2")
+    assert meta.read_text() == "display_name: [unclosed\n"
+
+
+def test_set_active_writes_profile_yaml_atomically(
+    prof: profiles.Profile, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+
+    resumes.save(prof, "v2", "two")
+    meta = _data(prof) / "profile.yaml"
+    before = meta.read_text()
+
+    def fail(*_: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(os, "replace", fail)
+    with pytest.raises(OSError):
+        resumes.set_active(prof, "v2")
+    assert meta.read_text() == before
+    assert sorted(p.name for p in _data(prof).glob("*profile.yaml*")) == ["profile.yaml"]
+
+
 def test_set_active_refuses_a_missing_resume(prof: profiles.Profile) -> None:
     with pytest.raises(ResumeError):
         resumes.set_active(prof, "nope")
