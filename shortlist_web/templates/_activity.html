@@ -3,6 +3,7 @@
 <div id="activity" class="activity{% if activity.state %} is-{{ activity.state }}{% endif %}"
      hx-get="/p/{{ active.slug }}/activity{% if activity.running %}?was_running=1{% endif %}"
      hx-trigger="run-started from:body{% if activity.running %}, every 2s{% endif %}"
+     hx-vals='js:{details_open: document.querySelector("#activity details[open]") ? 1 : 0}'
      hx-swap="outerHTML">
   {%- if activity.state %}
   <p>
@@ -11,7 +12,7 @@
     {% if activity.link %}<a href="{{ activity.link[0] }}">{{ activity.link[1] }}</a>{% endif %}
   </p>
   {% if activity.lines %}
-  <details aria-live="off">
+  <details aria-live="off"{% if details_open %} open{% endif %}>
     <summary>Details</summary>
     <ul class="activity-lines">{% for line in activity.lines %}<li>{{ line }}</li>{% endfor %}</ul>
   </details>

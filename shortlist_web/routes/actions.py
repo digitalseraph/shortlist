@@ -353,15 +353,21 @@ def purge_untailored(request: Request, profile: Profile = Depends(profile_dep)) 
 
 @router.get("/activity", response_class=HTMLResponse)
 def activity_panel(
-    request: Request, profile: Profile = Depends(profile_dep), was_running: bool = False
+    request: Request,
+    profile: Profile = Depends(profile_dep),
+    was_running: bool = False,
+    details_open: bool = False,
 ) -> HTMLResponse:
     """The activity panel. When a run the last poll saw has ended, fire
-    "run-finished" so the job list and checklist refresh themselves."""
+    "run-finished" so the job list and checklist refresh themselves.
+
+    `details_open` comes from the panel itself (hx-vals), so a Details list
+    the person opened stays open across the 2 s re-renders."""
     panel = activity.build(request.app, profile, was_running=was_running)
     html = (
         get_env(request)
         .get_template("_activity.html")
-        .render(request=request, active=profile, activity=panel)
+        .render(request=request, active=profile, activity=panel, details_open=details_open)
     )
     finished = was_running and not panel.running
     return HTMLResponse(html, headers={"HX-Trigger": "run-finished"} if finished else None)

@@ -117,6 +117,22 @@ def test_activity_polls_only_while_a_run_is_going(
     assert "Last job search: today at" in later.text
 
 
+def test_activity_details_stay_open_across_polls(
+    client: TestClient, prof: profiles.Profile
+) -> None:
+    """The panel re-renders every 2 s; an opened Details must not snap shut."""
+    run_id = runs.start(prof.db_path, "fetch")
+    runs.log(prof.db_path, run_id, "fetch: 2 sources configured")
+
+    closed = client.get("/p/sam/activity").text
+    assert '<details aria-live="off">' in closed
+    # Each poll reports whether Details is open, so the next render matches.
+    assert "hx-vals=" in closed and "details_open" in closed
+
+    opened = client.get("/p/sam/activity?details_open=1").text
+    assert '<details aria-live="off" open>' in opened
+
+
 def test_a_started_run_wakes_the_activity_panel(
     client: TestClient, prof: profiles.Profile, monkeypatch: pytest.MonkeyPatch
 ) -> None:
