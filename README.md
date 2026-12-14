@@ -71,9 +71,25 @@ Copy `.env.example` to start; it lists every variable Shortlist reads from `.env
 ```bash
 shortlist web                        # default: 127.0.0.1:8765
 shortlist web --port 9000            # custom port
-shortlist web --host 0.0.0.0         # expose on LAN (single-user only — no auth)
+shortlist web --host 0.0.0.0         # expose on LAN: turn on logins first (below)
                                      # also set SHORTLIST_ALLOWED_HOSTS=<this machine's LAN name or IP>
 ```
+
+### Logins
+
+Until you add a login, anyone who can open Shortlist can see and change everyone's data.
+Before sharing it, open **Logins** in the sidebar on the computer Shortlist runs on and create
+your admin login. From then on everyone signs in:
+
+- An **admin** sees every person, the People and Logins pages, and the shared settings.
+- A **person's** login sees only the profile it's tied to. They can fetch, rank, tailor and edit
+  their own resume and preferences; paid AI calls still count against the shared budget.
+
+Logins live in `accounts.json` in the config dir (scrypt hashes, mode 600) and the session
+signing key in `session.key` beside it. Setting a new password signs that login out everywhere.
+Locked out of the only admin login? Delete `accounts.json`, then create the admin login again.
+Create the first login before starting a tunnel (such as Cloudflare Tunnel): a tunnel's requests
+arrive from this computer, so it could reach the first-login form.
 
 Every page is scoped to a person at `/p/<slug>/...`, with a header dropdown to switch and an
 "add a new person" link alongside it. Pages mirror the TUI:

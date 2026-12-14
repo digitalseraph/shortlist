@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Sign in - Shortlist{% endblock %}
+{% block head %}
+<h1>Sign in</h1>
+{% endblock %}
+{% block content %}
+<form method="post" action="/login" class="panel form-panel login-form">
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <input type="hidden" name="next" value="{{ next }}">
+  <div class="field">
+    <label for="f-username">Username</label>
+    <input id="f-username" name="username" required autocomplete="username" autocapitalize="none" spellcheck="false" value="{{ username }}"{% if not username %} autofocus{% endif %}>
+  </div>
+  <div class="field">
+    <label for="f-password">Password</label>
+    <input id="f-password" name="password" type="password" required autocomplete="current-password"{% if username %} autofocus{% endif %}>
+  </div>
+  <div><button type="submit" class="btn btn-primary">Sign in</button></div>
+  <p class="hint">Forgot your password? Ask whoever set up Shortlist to set a new one.</p>
+</form>
+{% endblock %}

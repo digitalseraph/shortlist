@@ -110,7 +110,7 @@ def toast(
     return HTMLResponse(html, status_code=code, headers=headers)
 
 
-def profile_dep(slug: str) -> Profile:
+def profile_dep(request: Request, slug: str) -> Profile:
     """Resolve the `{slug}` path parameter, 404ing rather than falling back.
 
     A stale or mistyped link must never act on a different person's data. A
@@ -128,7 +128,10 @@ def profile_dep(slug: str) -> Profile:
         prof = profiles.load(slug)
     except profiles.ProfileError as exc:
         raise HTTPException(status_code=404, detail=f"no profile {slug!r}") from exc
-    if state.get_last_profile() != prof.slug:
+    # Only the admin's visits count: a person signed in to their own profile
+    # must not change where the admin lands.
+    account = getattr(request.state, "account", None)
+    if (account is None or account.admin) and state.get_last_profile() != prof.slug:
         state.set_last_profile(prof.slug)
     return prof
 
@@ -165,11 +168,19 @@ def page_context(request: Request, profile: Profile, **extra: object) -> dict[st
     setup = onboarding.progress(profile, paths.config_path())
     from_start = request.query_params.get("from") == "start"
     step_key = _STEP_FOR_SECTION.get(section)
+    # Set by the login middleware; None while no logins exist (everyone is admin).
+    account = getattr(request.state, "account", None)
+    is_admin = account is None or account.admin
+    visible = profiles.list_profiles()
+    if account is not None and not account.admin:
+        visible = [p for p in visible if account.can_see(p.slug)]
     return {
         "request": request,
         "active": profile,
+        "account": account,
+        "is_admin": is_admin,
         "counts": nav_counts(profile),
-        "all_profiles": profiles.list_profiles(),
+        "all_profiles": visible,
         "switch_suffix": suffix,
         "section": section,
         "activity": activity.build(request.app, profile, with_sources=suffix == "/"),

@@ -11,7 +11,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import ValidationError
 from starlette.responses import Response
 
-from shortlist import places, profiles, state
+from shortlist import accounts, places, profiles, state
 from shortlist_web.routes._shared import get_env, page_context
 
 router = APIRouter()
@@ -162,4 +162,6 @@ def delete_profile(request: Request, slug: str, confirm: str = Form(...)) -> Res
     if confirm.strip() != prof.display_name:
         return _people(request, error="type the display name exactly to confirm", code=400)
     profiles.delete(slug)
+    # Their logins would otherwise point at nobody.
+    accounts.remove_for_profile(slug)
     return RedirectResponse("/profiles", status_code=303)

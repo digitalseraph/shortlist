@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Logins - Shortlist{% endblock %}
+{% block head %}
+<div class="page-head">
+  <div>
+    <h1>Logins</h1>
+    {% if logins %}
+    <p class="lead">Everyone signs in to use Shortlist. A person's login shows only their own jobs, resume and applications. Admins see everyone and the shared settings.</p>
+    {% else %}
+    <p class="lead">Anyone who can open Shortlist can see and change everyone's jobs and resumes. Add logins before you share it. Start with your own admin login, on the computer Shortlist runs on; after that, everyone signs in.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block content %}
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{% if note %}<p class="toast tone-success" role="status">{{ note }}</p>{% endif %}
+
+{% if logins %}
+<ul class="profile-list panel">
+  {% set names = {} %}{% for p in people %}{% set _ = names.update({p.slug: p.display_name}) %}{% endfor %}
+  {% for a in logins %}
+  <li>
+    <div class="profile-row">
+      <span class="avatar" aria-hidden="true">{{ a.username[:2] | upper }}</span>
+      <span class="profile-name">{{ a.username }}</span>
+      <span class="hint">{% if a.admin %}Admin, sees everyone{% else %}Sees {{ names.get(a.profile, a.profile) }}{% endif %}</span>
+    </div>
+    <details class="login-password">
+      <summary>Set a new password<span class="visually-hidden"> for {{ a.username }}</span></summary>
+      <form method="post" action="/logins/{{ a.username }}/password" class="settings-form">
+        {# For password managers: says whose password this is. Not sent. #}
+        <input type="text" autocomplete="username" value="{{ a.username }}" hidden readonly>
+        <div class="field">
+          <label for="pw-{{ a.username }}">New password</label>
+          <input id="pw-{{ a.username }}" name="password" type="password" required minlength="{{ min_length }}" autocomplete="new-password" aria-describedby="pw-hint-{{ a.username }}">
+          <p class="hint" id="pw-hint-{{ a.username }}">At least {{ min_length }} characters. This signs {{ a.username }} out everywhere.</p>
+        </div>
+        <button type="submit" class="btn-small">Save password</button>
+      </form>
+    </details>
+    <details class="profile-delete">
+      <summary>Remove<span class="visually-hidden"> {{ a.username }}</span></summary>
+      <form method="post" action="/logins/{{ a.username }}/delete" class="danger-zone">
+        <p>{{ a.username }} won't be able to sign in. Their jobs and resume stay.</p>
+        <button type="submit" class="btn-danger">Remove {{ a.username }}</button>
+      </form>
+    </details>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+
+<form method="post" action="/logins" class="panel form-panel">
+  <h2>{% if logins %}Add a login{% else %}Your admin login{% endif %}</h2>
+  <div class="field">
+    <label for="f-username">Username</label>
+    <input id="f-username" name="username" required autocomplete="off" autocapitalize="none" spellcheck="false" pattern="[a-z0-9][a-z0-9._\-]{0,31}" aria-describedby="h-username">
+    <p class="hint" id="h-username">Lowercase letters, numbers, dots and dashes, like katherine.</p>
+  </div>
+  <div class="field">
+    <label for="f-password">Password</label>
+    <input id="f-password" name="password" type="password" required minlength="{{ min_length }}" autocomplete="new-password" aria-describedby="h-password">
+    <p class="hint" id="h-password">At least {{ min_length }} characters. A few words strung together are easy to remember.</p>
+  </div>
+  {% if logins %}
+  <fieldset>
+    <legend>What can they see?</legend>
+    <label class="check"><input type="radio" name="role" value="person" checked> One person's jobs and resume</label>
+    <div class="field">
+      <label for="f-profile">Person</label>
+      <select id="f-profile" name="profile">
+        {% for p in people %}<option value="{{ p.slug }}">{{ p.display_name }}</option>{% endfor %}
+      </select>
+    </div>
+    <label class="check"><input type="radio" name="role" value="admin"> Everyone, plus logins and shared settings (admin)</label>
+  </fieldset>
+  {% endif %}
+  <div><button type="submit" class="btn btn-primary">{{ icon("user-plus", 18) }}{% if logins %}Add login{% else %}Turn on logins{% endif %}</button></div>
+</form>
+{% endblock %}

@@ -61,7 +61,7 @@
           {% for p in all_profiles %}
           <option value="/p/{{ p.slug }}{{ switch_suffix }}" {% if p.slug == active.slug %}selected{% endif %}>{{ p.display_name }}</option>
           {% endfor %}
-          <option value="/profiles">Add or remove people</option>
+          {% if is_admin %}<option value="/profiles">Add or remove people</option>{% endif %}
         </select>
         {{ icon("chevrons-up-down", 18, "chevron") }}
       </div>
@@ -80,7 +80,10 @@
           {{ nav_link("start", base ~ "/start", "Getting started", "list-checks") }}
           {{ nav_link("costs", base ~ "/costs", "Costs", "receipt") }}
           {{ nav_link("logs", base ~ "/logs", "Logs", "scroll-text") }}
+          {% if is_admin %}
           {{ nav_link("people", "/profiles", "People", "users") }}
+          {{ nav_link("logins", "/logins", "Logins", "key-round") }}
+          {% endif %}
         </ul>
       </nav>
       {% if setup and setup.show %}
@@ -89,6 +92,11 @@
         {% if setup.next_step %}<span class="setup-next">Next: {{ setup.next_step.title }}</span>{% endif %}
         <progress value="{{ setup.done }}" max="{{ setup.required }}" aria-labelledby="setup-label"></progress>
       </a>
+      {% endif %}
+      {% if account %}
+      <form method="post" action="/logout" class="sign-out">
+        <button type="submit">{{ icon("log-out") }}<span class="nav-label">Sign out<span class="visually-hidden"> {{ account.username }}</span></span></button>
+      </form>
       {% endif %}
     </aside>
     <div class="scrim" data-close-menu hidden></div>

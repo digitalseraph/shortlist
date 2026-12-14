@@ -270,7 +270,7 @@ img, svg { max-width: 100%; }
 
 /* Navigation */
 .nav-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.nav-list a {
+.nav-list a, .sign-out button {
   position: relative;
   display: flex;
   align-items: center;
@@ -283,8 +283,8 @@ img, svg { max-width: 100%; }
   text-decoration: none;
   transition: background-color 120ms var(--ease), color 120ms var(--ease);
 }
-.nav-list a .icon { color: var(--side-muted); transition: color 120ms var(--ease); }
-.nav-list a:hover { background: var(--side-hover); color: var(--side-ink); }
+.nav-list a .icon, .sign-out .icon { color: var(--side-muted); transition: color 120ms var(--ease); }
+.nav-list a:hover, .sign-out button:hover { background: var(--side-hover); color: var(--side-ink); }
 .nav-list a:hover .icon { color: var(--side-ink); }
 .nav-list a[aria-current="page"] { background: var(--side-active); color: var(--side-ink); }
 .nav-list a[aria-current="page"] .icon { color: var(--side-accent); }
@@ -320,6 +320,14 @@ img, svg { max-width: 100%; }
   font-weight: 600;
   color: var(--side-muted);
 }
+
+/* Sign out: a nav-style button at the foot of the sidebar. */
+.sign-out { margin-top: auto; padding-top: var(--space-3); }
+.setup-card + .sign-out { margin-top: 0; }
+.sign-out button { width: 100%; border: 0; background: none; font: inherit; cursor: pointer; text-align: left; }
+.sign-out button:focus-visible { outline: 2px solid var(--side-accent); outline-offset: 2px; }
+.form-panel.login-form { max-width: 26rem; }
+.login-form .hint { margin-top: var(--space-3); }
 
 /* Setup progress: a compact card pinned to the bottom of the sidebar. */
 .setup-card {
@@ -1035,6 +1043,9 @@ details.settings-section[open] > summary { margin-bottom: var(--space-3); }
 .profile-delete { margin: var(--space-1) 0 0 calc(2.25rem + var(--space-3)); }
 .profile-delete summary { font-weight: 400; font-size: var(--text-sm); color: var(--danger); min-height: 0; }
 .profile-delete .danger-zone { margin: var(--space-2) 0 0; }
+.login-password { margin: var(--space-2) 0 0 calc(2.25rem + var(--space-3)); }
+.login-password summary { font-weight: 400; font-size: var(--text-sm); color: var(--action); min-height: 0; }
+.login-password form { margin-top: var(--space-2); }
 .form-panel { max-width: 48rem; padding: var(--space-5); }
 dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-4); font-size: var(--text-sm); }
 dt { font-weight: 600; color: var(--muted); }

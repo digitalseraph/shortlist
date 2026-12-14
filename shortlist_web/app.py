@@ -6,18 +6,20 @@ import importlib.resources as _ir
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, cast
+from urllib.parse import quote
 
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 from starlette.responses import PlainTextResponse, RedirectResponse, Response
 
-from shortlist import profiles
-from shortlist_web import request_guard, static_urls
+from shortlist import accounts, profiles
+from shortlist_web import auth, request_guard, static_urls
 from shortlist_web.routes import (
     actions,
     applications,
     costs,
     jobs,
+    logins,
     logs,
     resume,
     settings,
@@ -66,8 +68,14 @@ def create_app(extra_hosts: Iterable[str] = ()) -> FastAPI:
             # call_next is typed Any (its real type lives in starlette.middleware.base
             # and varies across versions); cast narrows it back to our declared return type.
             return cast(Response, await call_next(request))
+        account = getattr(request.state, "account", None)
         try:
-            active = profiles.resolve()
+            # A person's login always lands on their own profile.
+            active = (
+                profiles.load(account.profile)
+                if account and not account.admin and account.profile
+                else profiles.resolve()
+            )
         except profiles.AmbiguousProfileError:
             # Several profiles exist and nothing (yet) says which one - let
             # the person pick, rather than sending them to create a new one.
@@ -83,6 +91,21 @@ def create_app(extra_hosts: Iterable[str] = ()) -> FastAPI:
         if request.url.query:
             target = f"{target}?{request.url.query}"
         return RedirectResponse(target, status_code=307)
+
+    @app.middleware("http")
+    async def _require_login(request: Request, call_next: Any) -> Response:
+        """Once any login exists, everyone signs in and sees only what their login allows."""
+        path = request.url.path
+        if auth.is_open_path(path) or not accounts.logins_required():
+            return cast(Response, await call_next(request))
+        account = auth.account_for(request.cookies.get(auth.COOKIE))
+        if account is None:
+            return _to_login(request)
+        if not (path in _BARE_PATHS or auth.may_open(account, path)):
+            # 404, like a missing profile: don't confirm what exists.
+            return PlainTextResponse("Not found", 404)
+        request.state.account = account
+        return cast(Response, await call_next(request))
 
     # Registered last so it runs first, before any redirect or route.
     allowed = request_guard.allowed_hosts() | {h.lower().strip("[]") for h in extra_hosts}
@@ -107,6 +130,7 @@ def create_app(extra_hosts: Iterable[str] = ()) -> FastAPI:
     app.include_router(profiles_router.router)
     # Place suggestions are the same for everyone, so not profile-scoped either.
     app.include_router(places_router.router)
+    app.include_router(logins.router)
     for router in (
         jobs.router,
         applications.router,
@@ -121,3 +145,13 @@ def create_app(extra_hosts: Iterable[str] = ()) -> FastAPI:
         app.include_router(router, prefix="/p/{slug}")
 
     return app
+
+
+def _to_login(request: Request) -> Response:
+    """Send a signed-out visitor to the sign-in page, then back where they were."""
+    here = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+    target = f"/login?next={quote(here)}"
+    if request.headers.get("hx-request"):
+        # An HTMX swap would put the sign-in page inside the current one.
+        return Response(status_code=401, headers={"HX-Redirect": target})
+    return RedirectResponse(target, status_code=303)

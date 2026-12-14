@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 from fastapi.testclient import TestClient
 
 from shortlist import profiles
@@ -139,7 +139,7 @@ def test_profile_dep_404s_on_any_profile_error(bad_slug: str) -> None:
     ProfileError and turned into a 404 — the actual bug this finding flagged.
     """
     with pytest.raises(HTTPException) as exc_info:
-        profile_dep(bad_slug)
+        profile_dep(Request({"type": "http"}), bad_slug)
     assert exc_info.value.status_code == 404
 
 

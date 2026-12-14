@@ -86,6 +86,8 @@
 </div>
 {% endif %}
 
+{# Other people's names and spending are for admins only. #}
+{% if is_admin %}
 <h2>Everyone</h2>
 <p class="hint">One shared key pays for everyone, so the budget above counts all of these.</p>
 <div class="table-wrap">
@@ -109,6 +111,7 @@
   <tfoot><tr><th scope="row">Combined</th>{% for _f in features %}<td class="hide-sm"></td>{% endfor %}<td class="num">{{ everyone_sum | usd }}</td></tr></tfoot>
 </table>
 </div>
+{% endif %}
 
 {% if rank_runs or tailor_rows %}
 <details class="cost-details">

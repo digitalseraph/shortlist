@@ -108,6 +108,7 @@
 </section>
 {% endif %}
 
+{% if is_admin %}
 <details class="settings-section panel" id="shared"{% if config_errors %} open{% endif %}>
   <summary>Shared settings (for whoever set up Shortlist)</summary>
   <p class="hint">These apply to everyone. The API key itself is never stored here, only the name of the environment variable that holds it.</p>
@@ -136,9 +137,12 @@
   </form>
 </details>
 
+{% endif %}
+
 <details class="settings-section panel" {% if (config_error or prefs_error) and not from_start %}open{% endif %}>
   <summary>Advanced: edit YAML</summary>
 
+  {% if is_admin %}
   <h2 id="yaml-config">Shared config</h2>
   <p class="hint">Shared across every person. File: {{ config_path }}</p>
   {% if config_error %}<p class="error" role="alert">{{ config_error }}</p>{% endif %}
@@ -146,9 +150,10 @@
     <textarea name="text" rows="24" spellcheck="false" class="code" aria-labelledby="yaml-config">{{ config_text }}</textarea>
     <div><button type="submit">Save config</button></div>
   </form>
+  {% endif %}
 
   <h2 id="yaml-prefs">Preferences for {{ active.display_name }}</h2>
-  <p class="hint">File: {{ prefs_path }}</p>
+  {% if is_admin %}<p class="hint">File: {{ prefs_path }}</p>{% endif %}
   {% if prefs_error %}<p class="error" role="alert">{{ prefs_error }}</p>{% endif %}
   <form method="post" action="/p/{{ active.slug }}/settings/prefs">
     <textarea name="text" rows="24" spellcheck="false" class="code" aria-labelledby="yaml-prefs">{{ prefs_text }}</textarea>
