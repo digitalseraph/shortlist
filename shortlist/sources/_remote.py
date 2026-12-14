@@ -3,22 +3,37 @@
 Job APIs without a remote filter (Jooble, Adzuna) are searched for
 "<query> remote", which also finds on-site jobs that mention the word
 anywhere. Trusting the search would mark a Los Angeles classroom aide as
-remote, so the flag comes from the title, location and description instead.
+remote, so the flag comes from the posting instead:
+
+- a title or location that mentions remote / work from home counts;
+- a description counts only for explicit phrases ("fully remote", "remote
+  position", "work from home"). Descriptions say "remote" for many other
+  reasons ("exposure may range from remote to frequent", "no remote
+  opportunities", "remote video calls"), and Jooble's snippets highlight the
+  search word, so a bare mention there means nothing.
 """
 
 from __future__ import annotations
 
 import re
 
-_REMOTE = re.compile(
+_TAG = re.compile(r"<[^>]+>")
+_REMOTE_WORD = re.compile(
     r"\b(remote|work[- ]from[- ]home|wfh|telework\w*|telecommut\w*)\b", re.IGNORECASE
+)
+_REMOTE_PHRASE = re.compile(
+    r"\b(fully|100\s*%|completely|entirely|100 percent)\s+remote\b"
+    r"|\bremote[- ]first\b"
+    r"|\bremote\s+(position|role|job|opportunity|work|employee)\b"
+    r"|\bwork[- ]from[- ]home\b",
+    re.IGNORECASE,
 )
 _NOT_REMOTE = re.compile(r"\b(not|no|non)[- ](a[- ])?remote\b", re.IGNORECASE)
 
 
 def says_remote(title: str, location: str, description: str = "") -> bool:
-    """True when the posting says it is remote; a description saying it is
-    *not* remote only counts against it when the title and location are silent."""
-    if _REMOTE.search(title) or _REMOTE.search(location):
+    """True when the title or location says remote, or the description says so plainly."""
+    if _REMOTE_WORD.search(title) or _REMOTE_WORD.search(location):
         return True
-    return bool(_REMOTE.search(description)) and not _NOT_REMOTE.search(description)
+    text = " ".join(_TAG.sub(" ", description).split())
+    return bool(_REMOTE_PHRASE.search(text)) and not _NOT_REMOTE.search(text)
