@@ -1,60 +1,66 @@
 {% extends "base.html" %}
 {% block title %}Sources - {{ active.display_name }} - Shortlist{% endblock %}
+{% set state_label = {"on": "On", "setup": "Needs setup", "off": "Off"} %}
 {% block content %}
-<h1>Sources</h1>
-<p class="dim small">
-  Choose where Find new jobs looks. A source runs when it's switched on and has
-  something to search (companies, searches or feeds). Switching one off keeps
-  its settings. Search locations are set on <a href="/p/{{ active.slug }}/settings">Preferences</a>.
-</p>
-{% if note %}<p class="dim">{{ note }}</p>{% endif %}
-{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<div class="page-head">
+  <div>
+    <h1>Sources</h1>
+    <p class="lead">Choose where Find new jobs looks. A source runs when it's on and has something to search. Switching one off keeps what you typed. Search places are set on <a href="/p/{{ active.slug }}/settings#where">Preferences</a>.</p>
+  </div>
+</div>
+{% if note %}<p class="toast tone-success" role="status">{{ note }}</p>{% endif %}
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 
 {% if from_start %}
 <p class="step-note"><strong>Where most people start:</strong> hospitals and clinics use Workday or iCIMS career sites. Schools use AppliTrack districts. For anything else, try LinkedIn or Indeed searches.</p>
 {% endif %}
-<form method="post" action="/p/{{ active.slug }}/sources{% if from_start %}?from=start{% endif %}">
+<form method="post" action="/p/{{ active.slug }}/sources{% if from_start %}?from=start{% endif %}" class="sources-form">
   {% if from_start %}<input type="hidden" name="next" value="start">{% endif %}
-  {% for card in cards %}
-  {% set info = card.info %}
-  <fieldset class="source-card{% if not info.built %} dim{% endif %}">
-    <legend>
-      {% if info.built %}
-      <label>
-        <input type="checkbox" name="on.{{ info.key }}"
-          {% if (info.flag and values.get(info.flag)) or (not info.flag and card.switched_on) %}checked{% endif %}>
-        {# a list source with an empty setting stays idle even when switched on #}
-        <strong>{{ info.label }}</strong>
-      </label>
-      {% else %}
-      <strong>{{ info.label }}</strong> <span class="small">Not built yet</span>
+  {% for heading, lead, cards in groups %}
+  <section class="source-group" aria-labelledby="group-{{ loop.index }}">
+    <h2 id="group-{{ loop.index }}">{{ heading }}</h2>
+    <p class="muted">{{ lead }}</p>
+    {% for card in cards %}
+    {% set info = card.info %}
+    <fieldset class="source-card is-{{ card.state }}" aria-describedby="about-{{ info.key }}{% if card.note %} note-{{ info.key }}{% endif %}">
+      <legend><span class="source-name">{{ info.label }}</span> <span class="badge state-{{ card.state }}">{{ state_label[card.state] }}</span></legend>
+      <p class="source-about" id="about-{{ info.key }}">{{ info.targets }}. {{ info.description }}</p>
+      <label class="check toggle"><input type="checkbox" name="on.{{ info.key }}"{% if card.switched_on %} checked{% endif %}> Use {{ info.label }}</label>
+      {% if card.note %}<p class="source-note" id="note-{{ info.key }}">{{ card.note }}</p>{% endif %}
+      {% if info.caution %}<p class="hint">Good to know: {{ info.caution }}</p>{% endif %}
+      {% if card.missing_env %}<p class="hint">Needs {{ card.missing_env | join(", ") }} set where Shortlist runs.</p>
+      {% elif info.env %}<p class="hint">Uses {{ info.env | join(", ") }}, which is set.</p>{% endif %}
+      {% for setting in info.fields %}
+      <div class="field">
+        <label for="f-{{ setting.name }}">{{ setting.label }}</label>
+        <textarea id="f-{{ setting.name }}" name="{{ setting.name }}" rows="3" spellcheck="false"{% if setting.help %} aria-describedby="h-{{ setting.name }}"{% endif %}>{{ (values.get(setting.name) or []) | join("\n") }}</textarea>
+        {% if setting.help %}<p class="hint" id="h-{{ setting.name }}">{{ setting.help }}</p>{% endif %}
+      </div>
+      {% endfor %}
+      {% if card.status %}
+      <p class="source-footer">
+        {{ card.status.job_count }} job{{ "s" if card.status.job_count != 1 }} stored.
+        {% if card.status.last_fetched_at %}Last searched {{ card.status.last_fetched_at | when }}.{% endif %}
+        {% if card.status.cooldown_until %}<span class="badge state-setup">Paused until {{ card.status.cooldown_until.isoformat() | when }} after being blocked</span>{% endif %}
+      </p>
       {% endif %}
-      <span class="dim small">{{ info.access }}</span>
-      {% if card.on %}<span class="badge status-applied">On</span>{% endif %}
-    </legend>
-    <p><strong>Targets:</strong> {{ info.targets }}</p>
-    <p class="small">{{ info.description }}</p>
-    {% if info.env %}
-    <p class="small">Needs {{ info.env | join(", ") }} set where Shortlist runs.
-      {% if card.missing_env and info.built %}<strong>Not set:</strong> {{ card.missing_env | join(", ") }}.{% endif %}
-    </p>
-    {% endif %}
-    {% if info.caution %}<p class="small"><strong>Note:</strong> {{ info.caution }}</p>{% endif %}
-    {% for setting in info.fields %}
-    <label>{{ setting.label }}
-      <textarea name="{{ setting.name }}" rows="3" cols="60" spellcheck="false">{{ (values.get(setting.name) or []) | join("\n") }}</textarea>
-    </label>
-    <span class="dim small">{{ setting.help }}</span>
+    </fieldset>
     {% endfor %}
-    {% if card.status %}
-    <p class="dim small">
-      {{ card.status.job_count }} job{{ "s" if card.status.job_count != 1 }} stored.
-      {% if card.status.last_fetched_at %}Last searched {{ card.status.last_fetched_at }}.{% endif %}
-      {% if card.status.cooldown_until %}<strong>Paused until {{ card.status.cooldown_until.strftime("%Y-%m-%d %H:%M") }} UTC</strong> after being blocked.{% endif %}
-    </p>
-    {% endif %}
-  </fieldset>
+  </section>
   {% endfor %}
-  <div><button type="submit" class="btn-primary">Save sources</button></div>
+
+  {% if later %}
+  <details class="source-group coming-later">
+    <summary>Coming later ({{ later | length }})</summary>
+    <ul>
+      {% for card in later %}<li><strong>{{ card.info.label }}</strong>: {{ card.info.targets }}</li>{% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+
+  <div class="save-bar">
+    <button type="submit" class="btn-primary">Save sources</button>
+    <span class="hint">Changes apply on the next search.</span>
+  </div>
 </form>
 {% endblock %}

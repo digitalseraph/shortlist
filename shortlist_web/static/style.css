@@ -630,6 +630,59 @@ details.settings-section > summary { font-size: var(--text-lg); }
 .suggested-titles { list-style: none; padding: 0; }
 .suggested-titles li { margin-bottom: var(--space-2); }
 .suggested-titles form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.source-group { max-width: 46rem; margin-bottom: var(--space-6); }
+.source-group > h2 { margin: 0 0 var(--space-1); }
+.source-group > .muted { margin-bottom: var(--space-4); }
+.source-card { margin-bottom: var(--space-3); padding: var(--space-3) var(--space-5) var(--space-4); }
+.source-card legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: 0 var(--space-2); margin-left: calc(-1 * var(--space-2)); }
+.source-name { font-size: var(--text-md); }
+.source-card p { margin: var(--space-2) 0 0; overflow-wrap: anywhere; }
+.source-about { color: var(--muted); }
+.source-card .toggle { margin: var(--space-3) 0 0; font-weight: 600; }
+.source-card .field { margin: var(--space-3) 0 0; }
+.source-card.is-off .field { opacity: 0.85; }
+.source-note { font-weight: 600; }
+.source-footer { font-size: var(--text-sm); color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+/* Source states: "On" carries the action tint, "Needs setup" a dashed edge, "Off" stays plain. */
+.badge.state-on { background: var(--action-tint); color: var(--action); }
+.badge.state-setup { background: var(--surface); color: var(--ink); border: 1px dashed var(--line-strong); line-height: 1.5; }
+.badge.state-off { background: none; color: var(--muted); font-weight: 400; padding-inline: 0; }
+.coming-later summary { font-size: var(--text-lg); }
+.coming-later ul { padding-left: var(--space-5); }
+.coming-later li { margin-bottom: var(--space-2); }
+/* Long forms keep their save button in reach. */
+.save-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  max-width: 46rem;
+  padding: var(--space-3) var(--space-4);
+  margin-top: var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+.inline-form { align-items: flex-end; }
+.save-copy .field { margin: 0; }
+.resume-downloads { margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--line); }
+.resume-downloads h3 { margin-top: 0; }
+.resume-downloads p:first-of-type { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.danger-zone { padding: var(--space-4) var(--space-5); margin-bottom: var(--space-5); background: var(--danger-tint); border-left: 4px solid var(--danger); border-radius: var(--radius); }
+
+/* Settings, sources, people */
+.settings-section { margin-bottom: var(--space-6); max-width: 46rem; }
+details.settings-section > summary { font-size: var(--text-lg); }
+.settings-form [data-add-location] { align-self: flex-start; }
+.location-list { display: flex; flex-direction: column; gap: var(--space-2); }
+.location-row { display: flex; gap: var(--space-2); }
+.location-row input { flex: 1; min-width: 0; }
+.suggested-titles { list-style: none; padding: 0; }
+.suggested-titles li { margin-bottom: var(--space-2); }
+.suggested-titles form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .source-card { max-width: 46rem; }
 .source-card legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .source-card legend label { display: inline-flex; align-items: center; gap: var(--space-2); }

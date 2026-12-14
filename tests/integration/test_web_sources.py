@@ -82,3 +82,39 @@ def test_settings_page_no_longer_has_source_fields(client: TestClient) -> None:
     page = client.get("/p/sam/settings").text
     assert 'name="lever_companies"' not in page
     assert 'href="/p/sam/sources"' in page
+
+
+def _legend(page: str, label: str) -> str:
+    start = page.index(f'<span class="source-name">{label}</span>')
+    return page[start : page.index("</legend>", start)]
+
+
+def test_switched_on_source_with_an_empty_list_needs_setup(client: TestClient) -> None:
+    client.post(
+        "/p/sam/sources",
+        data=_form(lever_companies="acme", **{"on.lever": "on", "on.ashby": "on"}),
+    )
+    page = client.get("/p/sam/sources").text
+    assert ">On</span>" in _legend(page, "Lever")
+    assert ">Needs setup</span>" in _legend(page, "Ashby")
+    assert "Add companies so it has something to search." in page
+    assert ">Off</span>" in _legend(page, "Greenhouse")
+
+
+def test_source_missing_its_key_needs_setup(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("JOOBLE_API_KEY", raising=False)
+    client.post("/p/sam/sources", data=_form(jooble_queries="pacs", **{"on.jooble": "on"}))
+    page = client.get("/p/sam/sources").text
+    assert ">Needs setup</span>" in _legend(page, "Jooble")
+    assert "Needs a key that isn&#39;t set yet." in page
+
+
+def test_sources_are_grouped_by_how_they_are_reached(client: TestClient) -> None:
+    page = client.get("/p/sam/sources").text
+    headings = ["Employer career sites", "Job search sites", "Job feeds", "Public listings"]
+    positions = [page.index(f">{h}</h2>") for h in headings]
+    assert positions == sorted(positions)
+    assert 'class="save-bar"' in page
+    assert 'aria-describedby="h-lever_companies"' in page

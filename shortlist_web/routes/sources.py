@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from typing import cast
+from typing import Any
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -37,26 +37,81 @@ def _render(
     code: int = 200,
 ) -> HTMLResponse:
     statuses = store_db.source_statuses(profile.db_path)
-    cards = [
-        {
-            "info": info,
-            "on": bool(prefs) and catalog.is_enabled(prefs, info),  # type: ignore[arg-type]
-            "switched_on": info.key not in (prefs.disabled_sources if prefs else []),
-            "status": statuses.get(info.key),
-            "missing_env": [name for name in info.env if not os.environ.get(name)],
-        }
-        for info in catalog.CATALOG
+    cards = [_card(info, prefs, values, statuses.get(info.key)) for info in catalog.CATALOG]
+    groups = [
+        (heading, lead, sorted(members, key=lambda c: c["state"] != "on"))
+        for access, (heading, lead) in _GROUPS.items()
+        if (members := [c for c in cards if c["info"].built and c["info"].access == access])
     ]
-    # Running sources first, then the rest, then the ones not built yet.
-    cards.sort(key=lambda c: (not cast(catalog.SourceInfo, c["info"]).built, not c["on"]))
+    later = [c for c in cards if not c["info"].built]
     html = (
         get_env(request)
         .get_template("sources.html")
         .render(
-            **page_context(request, profile, cards=cards, values=values, error=error, note=note)
+            **page_context(
+                request,
+                profile,
+                groups=groups,
+                later=later,
+                values=values,
+                error=error,
+                note=note,
+            )
         )
     )
     return HTMLResponse(html, status_code=code)
+
+
+# Group headings by how a source is reached, in the words a job seeker uses.
+_GROUPS: dict[str, tuple[str, str]] = {
+    "Company ATS API": (
+        "Employer career sites",
+        "Every open job at the employers you list, read from their own careers site.",
+    ),
+    "Job search API": ("Job search sites", "Searches big job sites for the words you give."),
+    "Feed": ("Job feeds", "Lists that other sites publish, read as they come."),
+    "Scraped": (
+        "Public listings",
+        "Job pages read like a visitor would. Slower, and sometimes blocked for a while.",
+    ),
+}
+
+
+def _card(
+    info: catalog.SourceInfo,
+    prefs: Prefs | None,
+    values: dict[str, object],
+    status: store_db.SourceStatus | None,
+) -> dict[str, Any]:
+    """One source's card: its switch, and a state of "on", "setup" or "off".
+
+    "setup" is a source that is switched on but won't run, because a list it
+    needs is empty or a key it needs isn't set. A ticked box alone isn't "on".
+    """
+    missing_env = [name for name in info.env if not os.environ.get(name)]
+    if info.flag:
+        switched_on = bool(values.get(info.flag))
+    else:
+        switched_on = info.key not in (prefs.disabled_sources if prefs else [])
+    runs = bool(prefs) and catalog.is_enabled(prefs, info)  # type: ignore[arg-type]
+    state, note = "off", ""
+    if switched_on and runs and missing_env:
+        state = "setup"
+        note = "Needs a key that isn't set yet. Ask whoever set up Shortlist."
+    elif switched_on and runs:
+        state = "on"
+    elif switched_on:
+        state = "setup"
+        empty = [f.label for f in info.fields if not values.get(f.name)]
+        note = f"Add {' and '.join(empty).lower() or 'something to search'} so it has something to search."
+    return {
+        "info": info,
+        "switched_on": switched_on,
+        "state": state,
+        "note": note,
+        "status": status,
+        "missing_env": missing_env,
+    }
 
 
 @router.get("/sources", response_class=HTMLResponse)

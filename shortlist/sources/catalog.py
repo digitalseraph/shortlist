@@ -97,7 +97,7 @@ CATALOG: tuple[SourceInfo, ...] = (
         fields=(
             Setting(
                 "greenhouse_companies",
-                "Companies (board tokens)",
+                "Companies",
                 "The name in boards.greenhouse.io/<token>, one per line.",
             ),
         ),
