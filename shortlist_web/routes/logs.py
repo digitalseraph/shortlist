@@ -26,9 +26,11 @@ KINDS = {
 STATUSES = {
     "ok": ("Done", "on"),
     "error": ("Failed", "error"),
-    "interrupted": ("Stopped", "setup"),
+    "cancelled": ("Stopped", "off"),  # someone pressed Stop (or Ctrl+C)
+    "interrupted": ("Interrupted", "setup"),  # its process died mid-run
     "running": ("Running", "running"),
 }
+STOPPING = ("Stopping", "running")
 
 
 @dataclass(frozen=True)
@@ -40,6 +42,8 @@ class LogLine:
 
 @dataclass(frozen=True)
 class LogRun:
+    id: int
+    can_stop: bool
     kind: str
     status: str
     tone: str
@@ -55,10 +59,15 @@ def _clock(iso: str) -> str:
         return iso
 
 
-def _row(db: Path, run: runs.Run) -> LogRun:
+def _row(db: Path, run: runs.Run, going: set[int]) -> LogRun:
     status, tone = STATUSES.get(run.status, (run.status.capitalize(), "off"))
+    stopping = run.status == "running" and run.cancel_requested
+    if stopping:
+        status, tone = STOPPING
     lines = tuple(LogLine(_clock(ln.at), ln.level, ln.message) for ln in runs.lines(db, run.id))
     return LogRun(
+        id=run.id,
+        can_stop=run.id in going and not stopping,
         kind=KINDS.get(run.kind, run.kind.capitalize()),
         status=status,
         tone=tone,
@@ -70,7 +79,13 @@ def _row(db: Path, run: runs.Run) -> LogRun:
 
 @router.get("/logs", response_class=HTMLResponse)
 def logs_page(request: Request, profile: Profile = Depends(profile_dep)) -> HTMLResponse:
-    history = [_row(profile.db_path, run) for run in runs.list_runs(profile.db_path)]
+    db = profile.db_path
+    recent = runs.list_runs(db)
+    # Only a run still showing signs of life can be stopped; a stale "running"
+    # row belongs to a process that died.
+    kinds = {run.kind for run in recent if run.status == "running"}
+    going = {active.id for kind in kinds if (active := runs.active(db, kind))}
+    history = [_row(db, run, going) for run in recent]
     html = (
         get_env(request)
         .get_template("logs.html")

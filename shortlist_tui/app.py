@@ -10,6 +10,7 @@ from textual.app import App
 from shortlist import budget, paths, profiles
 from shortlist.config import load_config, load_prefs
 from shortlist.profiles import Profile
+from shortlist.store.runs import RunCancelled
 from shortlist_tui.screens.job_list import JobListScreen
 from shortlist_tui.workers import auto_rank, fetch_all, rank_all, tailor_one
 
@@ -47,7 +48,11 @@ class ShortlistApp(App[None]):
     @work(thread=True, exclusive=True, group="fetch")
     def _fetch_worker(self) -> None:
         prefs = load_prefs(self.profile.prefs_path)
-        msg = fetch_all(self.profile.db_path, prefs)
+        try:
+            msg = fetch_all(self.profile.db_path, prefs)
+        except RunCancelled as e:  # Stop pressed in the web app: no auto-rank
+            self.notify(f"fetch stopped: {e}", severity="warning")
+            return
         self.notify(msg, severity="information")
         try:
             # The free cosine rank, so new jobs arrive scored.
@@ -95,6 +100,8 @@ class ShortlistApp(App[None]):
             screen = self.screen_stack[-1]
             if hasattr(screen, "_reload"):
                 self.call_from_thread(screen._reload)
+        except RunCancelled as e:
+            self.notify(f"rank stopped: {e}", severity="warning")
         except Exception as e:  # noqa: BLE001 — surface in TUI
             self.notify(f"rank failed: {e}", severity="error", timeout=10)
 
@@ -130,6 +137,8 @@ class ShortlistApp(App[None]):
             screen = self.screen_stack[-1]
             if hasattr(screen, "_reload"):
                 self.call_from_thread(screen._reload)
+        except RunCancelled as e:
+            self.notify(f"tailor stopped: {e}", severity="warning")
         except Exception as e:  # noqa: BLE001 — surface in TUI
             self.notify(f"tailor failed: {e}", severity="error", timeout=10)
 

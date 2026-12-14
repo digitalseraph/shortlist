@@ -1,4 +1,4 @@
-"""Background-task action endpoints: fetch, rank, tailor, status."""
+"""Background-task action endpoints: fetch, rank, tailor, stop, status."""
 
 from __future__ import annotations
 
@@ -89,7 +89,7 @@ def _busy(request: Request, profile: Profile, kind: str) -> HTMLResponse:
 def _in_background(app: Any, slug: str, kind: str, label: str, work: Callable[[], str]) -> bool:
     """Run `work` after the response, log its outcome and free the run guard.
 
-    Returns whether `work` finished without raising.
+    Returns whether `work` finished without raising (a stopped run did not).
 
     `work` closes over the profile's slug, paths and settings captured by the
     request handler at enqueue time. It must never re-resolve a profile (e.g.
@@ -99,6 +99,9 @@ def _in_background(app: Any, slug: str, kind: str, label: str, work: Callable[[]
     try:
         _append_log(app, slug, f"{label} done: {work()}")
         return True
+    except runs.RunCancelled as exc:
+        _append_log(app, slug, f"{label} stopped: {exc}")
+        return False
     except Exception as exc:  # noqa: BLE001 - logged for the person to see
         _append_log(app, slug, f"{label} error: {exc}")
         return False
@@ -364,13 +367,50 @@ def activity_panel(
     `details_open` comes from the panel itself (hx-vals), so a Details list
     the person opened stays open across the 2 s re-renders."""
     panel = activity.build(request.app, profile, was_running=was_running)
-    html = (
+    finished = was_running and not panel.running
+    headers = {"HX-Trigger": "run-finished"} if finished else None
+    return HTMLResponse(_render_panel(request, profile, panel, details_open), headers=headers)
+
+
+def _render_panel(
+    request: Request, profile: Profile, panel: activity.Activity, details_open: bool
+) -> str:
+    return (
         get_env(request)
         .get_template("_activity.html")
         .render(request=request, active=profile, activity=panel, details_open=details_open)
     )
-    finished = was_running and not panel.running
-    return HTMLResponse(html, headers={"HX-Trigger": "run-finished"} if finished else None)
+
+
+@router.post("/runs/{run_id}/stop", response_class=HTMLResponse)
+def stop_run(
+    run_id: int,
+    request: Request,
+    profile: Profile = Depends(profile_dep),
+    details_open: bool = Form(default=False),
+) -> HTMLResponse:
+    """Ask a run to stop at its next check point; answer with the refreshed panel.
+
+    Run ids belong to one person's database, so another person's id is simply
+    unknown here. A run that ended (or whose process died) can't be stopped.
+    """
+    run = runs.get(profile.db_path, run_id)
+    if run is None:
+        return _to_toast(toast(request, "That run was not found.", "error", code=404))
+    current = runs.active(profile.db_path, run.kind)
+    if current is None or current.id != run_id or not runs.request_cancel(profile.db_path, run_id):
+        return _to_toast(toast(request, "That run has already finished.", "info", code=409))
+    # The run may end before this renders; then say so, as a poll would.
+    panel = activity.build(request.app, profile, was_running=True)
+    headers = None if panel.running else {"HX-Trigger": "run-finished"}
+    return HTMLResponse(_render_panel(request, profile, panel, details_open), headers=headers)
+
+
+def _to_toast(response: HTMLResponse) -> HTMLResponse:
+    """Show an error toast instead of swapping it into the panel the button targets."""
+    response.headers["HX-Retarget"] = "#toast"
+    response.headers["HX-Reswap"] = "innerHTML"
+    return response
 
 
 @router.get("/status", response_class=HTMLResponse)

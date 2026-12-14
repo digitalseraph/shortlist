@@ -4,17 +4,25 @@
 records from the `shortlist` loggers raised on the same thread (scraper
 failures like a LinkedIn 429 are only logged, never returned), and records
 the outcome. Only the last `KEEP_RUNS` runs are kept.
+
+Stopping a run is cooperative: threads can't be killed safely, so
+`request_cancel` sets a flag in the database (any process can) and the run
+calls `Recorder.check_cancel` between steps. A step already under way, such
+as an API call or a source's rate-limit wait, finishes before the stop takes
+effect. Work saved before the stop stays saved.
 """
 
 from __future__ import annotations
 
 import logging
 import threading
+import time
 from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any, Protocol
 
 from shortlist.store.db import connect, migrate
 
@@ -23,6 +31,25 @@ KEEP_RUNS = 100
 # A run still marked "running" with no new line for this long died with its
 # process (crash, restart), so it no longer blocks a new run of its kind.
 ACTIVE_WINDOW = timedelta(minutes=30)
+
+# How often `Recorder.check_cancel` may read the database, in seconds.
+CANCEL_CHECK_INTERVAL = 1.0
+
+_COLUMNS = "id, kind, started_at, finished_at, status, summary, cancel_requested"
+
+
+class RunCancelled(Exception):  # noqa: N818 - reads as the outcome, like KeyboardInterrupt
+    """Someone asked the run to stop. The message is the run's summary."""
+
+
+class CancelCheck(Protocol):
+    """`Recorder.check_cancel`, as passed down to the work it records."""
+
+    def __call__(self, summary: str = "", *, force: bool = False) -> None: ...
+
+
+def never_cancelled(summary: str = "", *, force: bool = False) -> None:
+    """The `CancelCheck` for work run outside a recorded run."""
 
 
 @dataclass(frozen=True)
@@ -33,6 +60,7 @@ class Run:
     finished_at: str | None
     status: str
     summary: str | None
+    cancel_requested: bool = False
 
 
 @dataclass(frozen=True)
@@ -74,15 +102,46 @@ def finish(db_path: Path, run_id: int, status: str, summary: str | None) -> None
         )
 
 
+def _run(row: tuple[Any, ...]) -> Run:
+    """A `_COLUMNS` row as a Run (SQLite stores the flag as 0/1)."""
+    return Run(row[0], row[1], row[2], row[3], row[4], row[5], bool(row[6]))
+
+
 def list_runs(db_path: Path, limit: int = KEEP_RUNS) -> list[Run]:
     migrate(db_path)
     with connect(db_path) as conn:
         rows = conn.execute(
-            "SELECT id, kind, started_at, finished_at, status, summary "
-            "FROM task_runs ORDER BY id DESC LIMIT ?",
+            f"SELECT {_COLUMNS} FROM task_runs ORDER BY id DESC LIMIT ?",
             (limit,),
         ).fetchall()
-    return [Run(*row) for row in rows]
+    return [_run(row) for row in rows]
+
+
+def get(db_path: Path, run_id: int) -> Run | None:
+    migrate(db_path)
+    with connect(db_path) as conn:
+        row = conn.execute(f"SELECT {_COLUMNS} FROM task_runs WHERE id = ?", (run_id,)).fetchone()
+    return _run(row) if row else None
+
+
+def request_cancel(db_path: Path, run_id: int) -> bool:
+    """Ask a run to stop at its next check point. False if it is not running."""
+    migrate(db_path)
+    with connect(db_path) as conn:
+        cur = conn.execute(
+            "UPDATE task_runs SET cancel_requested = 1 WHERE id = ? AND status = 'running'",
+            (run_id,),
+        )
+        return cur.rowcount == 1
+
+
+def cancel_requested(db_path: Path, run_id: int) -> bool:
+    with connect(db_path) as conn:
+        row = conn.execute(
+            "SELECT cancel_requested FROM task_runs WHERE id = ? AND status = 'running'",
+            (run_id,),
+        ).fetchone()
+    return bool(row and row[0])
 
 
 def active(db_path: Path, kind: str) -> Run | None:
@@ -94,7 +153,7 @@ def active(db_path: Path, kind: str) -> Run | None:
     migrate(db_path)
     with connect(db_path) as conn:
         row = conn.execute(
-            "SELECT id, kind, started_at, finished_at, status, summary, "
+            f"SELECT {_COLUMNS}, "
             "       COALESCE((SELECT MAX(at) FROM task_log WHERE run_id = r.id), started_at) "
             "FROM task_runs r WHERE kind = ? AND status = 'running' "
             "ORDER BY id DESC LIMIT 1",
@@ -102,10 +161,10 @@ def active(db_path: Path, kind: str) -> Run | None:
         ).fetchone()
     if row is None:
         return None
-    last_seen = datetime.fromisoformat(row[6])
+    last_seen = datetime.fromisoformat(row[7])
     if datetime.now(UTC) - last_seen > ACTIVE_WINDOW:
         return None
-    return Run(*row[:6])
+    return _run(row)
 
 
 def lines(db_path: Path, run_id: int) -> list[Line]:
@@ -159,9 +218,23 @@ class Recorder:
         self.db_path = db_path
         self.run_id = run_id
         self.summary: str | None = None
+        self._next_check = 0.0
 
     def __call__(self, message: str) -> None:
         log(self.db_path, self.run_id, message)
+
+    def check_cancel(self, summary: str = "", *, force: bool = False) -> None:
+        """Raise `RunCancelled(summary)` if someone asked this run to stop.
+
+        Cheap to call in a tight loop: unless `force`d, it reads the database
+        at most once every `CANCEL_CHECK_INTERVAL` seconds.
+        """
+        now = time.monotonic()
+        if not force and now < self._next_check:
+            return
+        self._next_check = now + CANCEL_CHECK_INTERVAL
+        if cancel_requested(self.db_path, self.run_id):
+            raise RunCancelled(summary)
 
 
 @contextmanager
@@ -177,6 +250,12 @@ def recorded_run(db_path: Path, kind: str) -> Generator[Recorder]:
     shortlist_logger.addHandler(handler)
     try:
         yield recorder
+    except RunCancelled as exc:
+        finish(db_path, run_id, "cancelled", str(exc) or recorder.summary)
+        raise
+    except KeyboardInterrupt:
+        finish(db_path, run_id, "cancelled", recorder.summary or "Stopped with Ctrl+C.")
+        raise
     except BaseException as exc:
         finish(db_path, run_id, "error", str(exc) or type(exc).__name__)
         raise

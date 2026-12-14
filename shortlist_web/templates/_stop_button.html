@@ -1,0 +1,8 @@
+{% from "_icons.html" import icon %}
+{# Asks a running run to stop. The answer is the refreshed activity panel, which
+   says "Stopping…" until the run reaches its next check point. #}
+{% macro stop_button(slug, run_id) -%}
+<button type="button" class="btn-ghost btn-small btn-stop"
+        hx-post="/p/{{ slug }}/runs/{{ run_id }}/stop" hx-target="#activity" hx-swap="outerHTML"
+        hx-disabled-elt="this">{{ icon("circle-stop", 16) }}Stop<span class="visually-hidden"> this run</span></button>
+{%- endmacro %}

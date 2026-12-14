@@ -2,7 +2,8 @@
 
 Each function is a synchronous, side-effecting wrapper over shortlist.*
 suitable for Textual `@work(thread=True)`. They return summary strings
-that screens can display.
+that screens can display, or raise `RunCancelled` (its message is the
+summary) when someone pressed Stop; see `shortlist.store.runs`.
 """
 
 from __future__ import annotations
@@ -41,7 +42,13 @@ from shortlist.sources.scraped.otta import OttaBanDetectedError, OttaSource
 from shortlist.sources.scraped.wellfound import WellfoundBanDetectedError, WellfoundSource
 from shortlist.store import db as store_db
 from shortlist.store import runs
-from shortlist.store.runs import Recorder, recorded_run
+from shortlist.store.runs import (
+    CancelCheck,
+    Recorder,
+    RunCancelled,
+    never_cancelled,
+    recorded_run,
+)
 from shortlist.tailor.orchestrator import TailorOrchestrator
 
 ProgressFn = Callable[[str], None]
@@ -124,15 +131,30 @@ def _build_sources(prefs: Prefs) -> list[Source]:
     return [s for s in sources if s.name not in prefs.disabled_sources]
 
 
-def _fetch_all(db_path: Path, prefs: Prefs, *, progress: ProgressFn | None = None) -> str:
-    """Pull jobs from every configured source. Returns a summary line."""
+def _fetch_all(
+    db_path: Path,
+    prefs: Prefs,
+    *,
+    progress: ProgressFn | None = None,
+    check_cancel: CancelCheck = never_cancelled,
+) -> str:
+    """Pull jobs from every configured source. Returns a summary line.
+
+    Checks for Stop before each source and after each saved job. A source's
+    own rate-limit wait (up to a minute) finishes before the stop applies.
+    """
     on = progress or _noop
     sources = _build_sources(prefs)
     on(f"fetch: {len(sources)} sources configured")
     total = 0
     errors: list[str] = []
     cooled: list[str] = []
-    for src in sources:
+
+    def stopped(done: int) -> str:
+        return f"Searched {done} of {len(sources)} sources. {total} jobs saved."
+
+    for i, src in enumerate(sources):
+        check_cancel(stopped(i), force=True)
         if store_db.is_source_in_cooldown(db_path, src.name):
             cooled.append(src.name)
             on(f"fetch[{src.name}]: cooled, skipping")
@@ -145,8 +167,11 @@ def _fetch_all(db_path: Path, prefs: Prefs, *, progress: ProgressFn | None = Non
                 store_db.upsert_job(db_path, raw)
                 total += 1
                 n += 1
+                check_cancel(stopped(i))
             store_db.mark_source_fetched(db_path, src.name, datetime.now(UTC))
             on(f"fetch[{src.name}]: +{n} jobs")
+        except RunCancelled:
+            raise
         except (
             IndeedBanDetectedError,
             LinkedInBanDetectedError,
@@ -181,6 +206,7 @@ def _rank_all(
     anthropic_client: Any | None,
     top_k: int = 30,
     progress: ProgressFn | None = None,
+    check_cancel: CancelCheck = never_cancelled,
 ) -> str:
     on = progress or _noop
     on("rank: loading embedding model…")
@@ -198,6 +224,7 @@ def _rank_all(
         reranker=reranker,
         top_k=top_k,
         progress=on,
+        check_cancel=check_cancel,
     )
     return (
         f"cosine_scored={summary.cosine_scored} | filtered={summary.filtered} | "
@@ -215,6 +242,7 @@ def _rerank_selected(
     resume_path: Path,
     anthropic_client: Any,
     progress: ProgressFn | None = None,
+    check_cancel: CancelCheck = never_cancelled,
 ) -> str:
     """LLM rerank a specific list of job IDs. Caller supplies a real client."""
     on = progress or _noop
@@ -227,6 +255,7 @@ def _rerank_selected(
         resume_path=resume_path,
         reranker=reranker,
         progress=on,
+        check_cancel=check_cancel,
     )
     return (
         f"reranked {summary.scored}/{summary.requested} | "
@@ -243,6 +272,7 @@ def _tailor_one(
     resume_path: Path,
     output_root: Path,
     anthropic_client: Any,
+    check_cancel: CancelCheck = never_cancelled,
 ) -> str:
     orch = TailorOrchestrator(
         db_path=db_path,
@@ -251,7 +281,9 @@ def _tailor_one(
         model=cfg.tailor.model,
         pdf_template=cfg.paths.pdf_template,
     )
-    out = orch.tailor(job_id=job_id, resume_path=resume_path, prefs=prefs)
+    out = orch.tailor(
+        job_id=job_id, resume_path=resume_path, prefs=prefs, check_cancel=check_cancel
+    )
     return f"tailored → {out.output_dir} (${out.cost_usd:.4f})"
 
 
@@ -261,7 +293,9 @@ def _tailor_one(
 def fetch_all(db_path: Path, prefs: Prefs, *, progress: ProgressFn | None = None) -> str:
     """Pull jobs from every configured source. Returns a summary line."""
     with recorded_run(db_path, "fetch") as rec:
-        rec.summary = _fetch_all(db_path, prefs, progress=_tee(rec, progress))
+        rec.summary = _fetch_all(
+            db_path, prefs, progress=_tee(rec, progress), check_cancel=rec.check_cancel
+        )
     return rec.summary
 
 
@@ -284,6 +318,7 @@ def rank_all(
             anthropic_client=anthropic_client,
             top_k=top_k,
             progress=_tee(rec, progress),
+            check_cancel=rec.check_cancel,
         )
     return rec.summary
 
@@ -308,6 +343,7 @@ def rerank_selected(
             resume_path=resume_path,
             anthropic_client=anthropic_client,
             progress=_tee(rec, progress),
+            check_cancel=rec.check_cancel,
         )
     return rec.summary
 
@@ -332,6 +368,7 @@ def tailor_one(
             resume_path=resume_path,
             output_root=output_root,
             anthropic_client=anthropic_client,
+            check_cancel=rec.check_cancel,
         )
     return rec.summary
 
