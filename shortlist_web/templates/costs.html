@@ -18,6 +18,11 @@
     <div class="cost-value">${{ "%.4f"|format(tailor_total.cost) }}</div>
     <div class="cost-meta dim">{{ tailor_total.tokens_in }} in / {{ tailor_total.tokens_out }} out</div>
   </div>
+  <div class="cost-card">
+    <div class="cost-label">Study lists ({{ study_total.n }} runs)</div>
+    <div class="cost-value">${{ "%.4f"|format(study_total.cost) }}</div>
+    <div class="cost-meta dim">{{ study_total.tokens }} tokens</div>
+  </div>
 </div>
 
 <h2>All people</h2>

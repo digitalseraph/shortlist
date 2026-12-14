@@ -58,6 +58,7 @@ from shortlist.store.db import (
     update_application,
 )
 from shortlist.store.runs import recorded_run
+from shortlist.study import run_study
 from shortlist.tracker.state import InvalidStatusTransitionError
 
 app = typer.Typer(no_args_is_help=True, help="Shortlist — personal job search.")
@@ -448,6 +449,57 @@ def tailor_cmd(
         )
     console.print(f"[green]wrote[/green] {out.output_dir} ", end="")
     console.print(f"(${out.cost_usd:.4f}, {out.tokens_in + out.tokens_out} tok)", markup=False)
+
+
+_STUDY_GROUPS = (("have", "Have"), ("reframe", "Say it differently"), ("learn", "Learn"))
+
+
+@app.command("study")
+def study_cmd(
+    job_id: int = typer.Argument(..., help="Job id to make a study list for."),
+    profile: str | None = typer.Option(None, "--profile", "-p", help="Which person."),
+) -> None:
+    """List what the resume already covers for a job, and what to read up on."""
+    prof = _resolve(profile)
+    if not paths.config_path().exists():
+        console.print("[red]error[/red] run `shortlist config init` first")
+        raise typer.Exit(code=2)
+    cfg = load_config(paths.config_path())
+    resume = prof.resume_path
+    if not resume.exists():
+        console.print(f"[red]error[/red] resume not found at {resume}")
+        raise typer.Exit(code=2)
+
+    import os
+
+    key = os.environ.get(cfg.anthropic.key_env_var, "")
+    if not key:
+        console.print(f"[red]error[/red] {cfg.anthropic.key_env_var} not set")
+        raise typer.Exit(code=2)
+
+    try:
+        saved = run_study(
+            prof.db_path,
+            job_id,
+            resume_path=resume,
+            client=Anthropic(api_key=key),
+            model=cfg.ranker.rerank_model,
+        )
+    except Exception as exc:  # noqa: BLE001 - reported; the run log keeps it too
+        console.print("[red]error[/red] ", end="")
+        console.print(str(exc), markup=False)
+        raise typer.Exit(code=1) from exc
+
+    # LLM text is printed with markup off so "[...]" in it stays literal.
+    for status, label in _STUDY_GROUPS:
+        group = [i for i in saved.items if i.status == status]
+        console.print(f"\n[bold]{label}[/bold] ({len(group)})")
+        for item in group:
+            console.print(f"- {item.requirement}", markup=False)
+            if item.evidence:
+                console.print(f"    {item.evidence}", markup=False, style="dim")
+            if item.study:
+                console.print(f"    Read up on: {item.study}", markup=False)
 
 
 # --- logs -------------------------------------------------------------------

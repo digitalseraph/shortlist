@@ -1,0 +1,40 @@
+{# Study list for one job. Swapped in place by the button's HTMX POST.
+   All LLM text is autoescaped: never add `| safe` here. #}
+<section id="study" class="study">
+  <h2>Study list</h2>
+  <button hx-post="/p/{{ active.slug }}/job/{{ job.id }}/study"
+          hx-target="#study" hx-swap="outerHTML" hx-disabled-elt="this">
+    {{ "Redo" if study else "Make study list" }}
+  </button>
+  <span class="htmx-indicator dim">Asking Claude…</span>
+
+  {% if study_error %}
+  <div class="toast error">{{ study_error }}</div>
+  {% endif %}
+
+  {% if study %}
+    <p class="dim">
+      Made {{ study.created_at }} with {{ study.model }}.
+      {% if study_stale %}<strong>Resume changed since this was made.</strong>{% endif %}
+    </p>
+    {% for status, label in [("have", "Have"), ("reframe", "Say it differently"), ("learn", "Learn")] %}
+    {% set group = study.items | selectattr("status", "equalto", status) | list %}
+    <h3>{{ label }} ({{ group | length }})</h3>
+    {% if group %}
+    <ul>
+      {% for item in group %}
+      <li>
+        <strong>{{ item.requirement }}</strong>
+        {% if item.evidence %}<div class="dim">{{ item.evidence }}</div>{% endif %}
+        {% if item.study %}<div>Read up on: {{ item.study }}</div>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="dim">None.</p>
+    {% endif %}
+    {% endfor %}
+  {% elif not study_error %}
+  <p class="dim">See which requirements you already meet, which to describe differently, and what to read up on before a screening.</p>
+  {% endif %}
+</section>

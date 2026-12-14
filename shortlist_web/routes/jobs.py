@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -11,9 +12,11 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from starlette.responses import Response
 
-from shortlist.config import Prefs, load_prefs
+from shortlist import paths
+from shortlist.config import Prefs, load_config, load_prefs
 from shortlist.profiles import Profile
 from shortlist.store import db as store_db
+from shortlist.study import is_stale, load_study_list, run_study
 from shortlist.tracker.state import InvalidStatusTransitionError, allowed_next
 from shortlist_tui.data import JobRow, list_job_rows
 from shortlist_web.routes._shared import apply_status, get_env, page_context, profile_dep, toast
@@ -150,10 +153,59 @@ def job_detail(
                 job=job,
                 materials=materials,
                 allowed_next=sorted(allowed_next(job.status)),
+                **_study_context(profile, job_id),
             )
         )
     )
     return HTMLResponse(html)
+
+
+def _study_context(profile: Profile, job_id: int) -> dict[str, object]:
+    study = load_study_list(profile.db_path, job_id)
+    stale = study is not None and is_stale(study, profile.resume_path)
+    return {"study": study, "study_stale": stale}
+
+
+def _study_blocker(profile: Profile) -> str | None:
+    """Why a study list can't be made right now, or None."""
+    if not paths.config_path().exists():
+        return "config.yaml not found. Create it from Settings first."
+    if not profile.resume_path.exists():
+        return f"resume not found at {profile.resume_path}"
+    key_var = load_config(paths.config_path()).anthropic.key_env_var
+    if not os.environ.get(key_var):
+        return f"{key_var} not set"
+    return None
+
+
+@router.post("/job/{job_id}/study", response_class=HTMLResponse)
+def make_study(
+    request: Request, job_id: int, profile: Profile = Depends(profile_dep)
+) -> HTMLResponse:
+    """Make (or redo) the job's study list and return the refreshed section."""
+    job = next((j for j in store_db.list_jobs(profile.db_path) if j.id == job_id), None)
+    if job is None:
+        raise HTTPException(404, "job not found")
+    error = _study_blocker(profile)
+    code = 400 if error else 200
+    if error is None:
+        from anthropic import Anthropic
+
+        cfg = load_config(paths.config_path())
+        try:
+            run_study(
+                profile.db_path,
+                job_id,
+                resume_path=profile.resume_path,
+                client=Anthropic(api_key=os.environ[cfg.anthropic.key_env_var]),
+                model=cfg.ranker.rerank_model,
+            )
+        except Exception as exc:  # noqa: BLE001 - shown to the user; the run log keeps it too
+            error, code = f"Could not make a study list: {exc}", 502
+    ctx = page_context(
+        request, profile, job=job, study_error=error, **_study_context(profile, job_id)
+    )
+    return HTMLResponse(get_env(request).get_template("_study.html").render(**ctx), code)
 
 
 @router.post("/track/{job_id}", response_class=HTMLResponse, response_model=None)

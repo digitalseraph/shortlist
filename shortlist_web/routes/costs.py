@@ -1,4 +1,4 @@
-"""Cost dashboard — aggregates rank + tailor spend from SQLite."""
+"""Cost dashboard: aggregates rank, tailor and study list spend from SQLite."""
 
 from __future__ import annotations
 
@@ -60,6 +60,13 @@ def _parse(s: str | None) -> datetime | None:
     return datetime.fromisoformat(s.replace("Z", "+00:00"))
 
 
+_STUDY_TOTAL_SQL = (
+    "SELECT COALESCE(SUM(cost_usd), 0) AS cost, COALESCE(SUM(tokens), 0) AS tokens, "
+    "       COUNT(*) AS n "
+    "FROM events WHERE type = 'study.complete'"
+)
+
+
 def _aggregate(db_path: Path) -> dict[str, object]:
     with store_db.connect(db_path) as conn:
         conn.row_factory = sqlite3.Row
@@ -79,6 +86,10 @@ def _aggregate(db_path: Path) -> dict[str, object]:
             "       COUNT(*) AS n "
             "FROM tailor_outputs"
         ).fetchone()
+
+        # Study lists are replaced on redo, so their spend is summed from the
+        # event log, which keeps one row per call.
+        study_total = conn.execute(_STUDY_TOTAL_SQL).fetchone()
 
         rank_runs = [
             RunRow(
@@ -130,6 +141,7 @@ def _aggregate(db_path: Path) -> dict[str, object]:
 
     rank_cost = rank_total["cost"] or 0.0
     tailor_cost = tailor_total["cost"] or 0.0
+    study_cost = study_total["cost"] or 0.0
     return {
         "rank_total": {
             "cost": rank_cost,
@@ -143,7 +155,12 @@ def _aggregate(db_path: Path) -> dict[str, object]:
             "tokens_out": tailor_total["tout"] or 0,
             "n": tailor_total["n"] or 0,
         },
-        "grand_total": rank_cost + tailor_cost,
+        "study_total": {
+            "cost": study_cost,
+            "tokens": study_total["tokens"] or 0,
+            "n": study_total["n"] or 0,
+        },
+        "grand_total": rank_cost + tailor_cost + study_cost,
         "rank_runs": rank_runs,
         "tailor_rows": tailor_rows,
         "by_model": by_model,
@@ -169,11 +186,12 @@ def combined_totals() -> list[tuple[Profile, float]]:
                 tailors = conn.execute(
                     "SELECT COALESCE(SUM(cost_usd), 0) FROM tailor_outputs"
                 ).fetchone()[0]
+                studies = conn.execute(_STUDY_TOTAL_SQL).fetchone()[0]
         except sqlite3.Error:
             # A present-but-unreadable database (e.g. missing schema) must not
             # blank the page for everyone else - skip just this profile.
             continue
-        totals.append((prof, float(runs) + float(tailors)))
+        totals.append((prof, float(runs) + float(tailors) + float(studies)))
     return totals
 
 

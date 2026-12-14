@@ -44,7 +44,7 @@ def test_validate_slug_rejects_everything_else(slug: str) -> None:
 def test_create_makes_both_directories_and_migrates_db(env: Path) -> None:
     prof = profiles.create("david", "David")
     assert prof.db_path.exists()
-    assert current_version(prof.db_path) == 4
+    assert current_version(prof.db_path) == 5
     assert prof.prefs_path.parent.is_dir()
     assert prof.output_dir.is_dir()
     assert (prof.db_path.parent / "profile.yaml").exists()
