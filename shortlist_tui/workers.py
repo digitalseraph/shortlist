@@ -197,8 +197,12 @@ def _fetch_all(
             on(f"fetch[{src.name}]: error — {e}")
         finally:
             # Also after Stop or an error: what was learned about 429s still holds.
-            for p in pauses.record_outcomes(db_path, src.name, src.target_outcomes()):
-                on(pauses.describe(p))
+            # Saving a pause must never end the search, so a failure is only logged.
+            try:
+                for p in pauses.record_outcomes(db_path, src.name, src.target_outcomes()):
+                    on(pauses.describe(p))
+            except Exception as e:  # noqa: BLE001
+                on(f"fetch[{src.name}]: could not save its rate-limit pauses: {e}")
     parts = [f"fetched {total} jobs"]
     if cooled:
         parts.append(f"({len(cooled)} cooled)")

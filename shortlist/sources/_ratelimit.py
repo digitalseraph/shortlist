@@ -36,20 +36,28 @@ class RateLimitHit:
     until: datetime | None = None
 
 
+# The server sets Retry-After; a huge or broken value must not overflow a
+# datetime (that would abort the whole search) or pause a source for years.
+MAX_RETRY_AFTER_S = 7 * 24 * 3600.0
+
+
 def parse_retry_after(value: str | None, *, now: datetime | None = None) -> float | None:
-    """Seconds from a Retry-After header: delta-seconds or an HTTP-date."""
+    """Seconds from a Retry-After header (delta-seconds or an HTTP-date), at most a week."""
     if not value:
         return None
     value = value.strip()
     if value.isdigit():
-        return float(value)
+        # Compare as text length first: float() of 400 digits is inf.
+        seconds = MAX_RETRY_AFTER_S if len(value) > 9 else float(value)
+        return min(seconds, MAX_RETRY_AFTER_S)
     try:
         when = parsedate_to_datetime(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     if when.tzinfo is None:
         when = when.replace(tzinfo=UTC)
-    return max((when - (now or datetime.now(UTC))).total_seconds(), 0.0)
+    seconds = (when - (now or datetime.now(UTC))).total_seconds()
+    return min(max(seconds, 0.0), MAX_RETRY_AFTER_S)
 
 
 def retry_after(response: httpx.Response) -> float | None:

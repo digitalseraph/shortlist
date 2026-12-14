@@ -120,3 +120,14 @@ def test_quota_hit_pauses_until_its_reset(db: Path) -> None:
     [p] = pauses.record_outcomes(db, "jooble", {"": RateLimitHit(until=midnight)}, now=NOW)
     assert (p.target, p.until) == ("", midnight)
     assert pauses.describe(p, skipping=True).startswith("jooble: paused until ")
+
+
+@pytest.mark.parametrize("header", ["9" * 400, "inf", "999999999999"])
+def test_retry_after_is_capped_and_finite(header: str) -> None:
+    """A hostile or broken Retry-After must not overflow the pause time."""
+    import math
+
+    from shortlist.sources._ratelimit import MAX_RETRY_AFTER_S, parse_retry_after
+
+    value = parse_retry_after(header)
+    assert value is None or (math.isfinite(value) and value <= MAX_RETRY_AFTER_S)

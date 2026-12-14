@@ -391,8 +391,12 @@ def fetch(
                 say(f"{src.name} error: {e}", "yellow")
             finally:
                 # Also after Stop or an error: what was learned about 429s still holds.
-                for p in pauses.record_outcomes(db, src.name, src.target_outcomes()):
-                    say(pauses.describe(p), "yellow")
+                # Saving a pause must never end the search, so a failure is only logged.
+                try:
+                    for p in pauses.record_outcomes(db, src.name, src.target_outcomes()):
+                        say(pauses.describe(p), "yellow")
+                except Exception as e:  # noqa: BLE001
+                    say(f"{src.name}: could not save its rate-limit pauses: {e}", "yellow")
         rec.summary = f"fetched {total} jobs"
 
     console.print(rec.summary)
