@@ -5,10 +5,11 @@ from __future__ import annotations
 import importlib.resources as _ir
 from pathlib import Path
 from typing import Any, cast
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
-from starlette.responses import RedirectResponse, Response
+from starlette.responses import PlainTextResponse, RedirectResponse, Response
 
 from shortlist import profiles
 from shortlist_web.routes import (
@@ -27,6 +28,22 @@ from shortlist_web.routes import profiles as profiles_router
 # Pages that existed before profiles were URL-scoped. A request for one of
 # these bare paths is sent to the active profile's version instead of 404ing.
 _BARE_PATHS = ("/", "/applications", "/costs", "/settings", "/resume", "/logs", "/sources")
+
+_UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+
+def _is_cross_site(request: Request) -> bool:
+    """True when the request's Origin (or Referer) names a different host.
+
+    Browsers send Origin on every cross-site POST, so a page elsewhere can't
+    drive this app. A request with neither header (CLI, curl, tests) is not
+    from a browser page and is allowed. An opaque `Origin: null` has no host,
+    so it never matches.
+    """
+    source = request.headers.get("origin") or request.headers.get("referer")
+    if not source:
+        return False
+    return urlsplit(source).netloc.lower() != request.headers.get("host", "").lower()
 
 
 def create_app() -> FastAPI:
@@ -48,6 +65,13 @@ def create_app() -> FastAPI:
     app.state.static_dir = static_dir
 
     app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+
+    @app.middleware("http")
+    async def _refuse_cross_site(request: Request, call_next: Any) -> Response:
+        """Block state-changing requests that another site's page sent (CSRF)."""
+        if request.method in _UNSAFE_METHODS and _is_cross_site(request):
+            return PlainTextResponse("Refused: this request came from another site.", 403)
+        return cast(Response, await call_next(request))
 
     @app.middleware("http")
     async def _redirect_bare_paths(request: Request, call_next: Any) -> Response:
