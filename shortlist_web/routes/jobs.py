@@ -20,7 +20,14 @@ from shortlist.store import db as store_db
 from shortlist.study import is_stale, load_study_list, run_study
 from shortlist.tracker.state import InvalidStatusTransitionError, allowed_next
 from shortlist_tui.data import JobRow, list_job_rows
-from shortlist_web.routes._shared import apply_status, get_env, page_context, profile_dep, toast
+from shortlist_web.routes._shared import (
+    apply_status,
+    get_env,
+    page_context,
+    profile_dep,
+    safe_description,
+    toast,
+)
 
 router = APIRouter()
 
@@ -152,6 +159,7 @@ def job_detail(
                 request,
                 profile,
                 job=job,
+                description_html=safe_description(job.description_md),
                 flags=job_flags(job),
                 materials=materials,
                 allowed_next=sorted(allowed_next(job.status)),

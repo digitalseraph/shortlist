@@ -5,10 +5,12 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from pathlib import Path
 
+import nh3
 import yaml
 from fastapi import HTTPException, Request
 from fastapi.responses import HTMLResponse
 from jinja2 import Environment, FileSystemLoader
+from markupsafe import Markup
 
 from shortlist import profiles, state
 from shortlist.profiles import Profile
@@ -18,6 +20,23 @@ from shortlist.store.db import transition_status, update_application
 def get_env(request: Request) -> Environment:
     templates_dir: Path = request.app.state.templates_dir
     return Environment(loader=FileSystemLoader(str(templates_dir)), autoescape=True)
+
+
+# Formatting a job board's HTML may use. Anything else (script, img, style,
+# event handlers, javascript: links) is dropped.
+_DESCRIPTION_TAGS = {
+    "a", "b", "blockquote", "br", "code", "em", "h1", "h2", "h3", "h4", "h5", "h6",
+    "hr", "i", "li", "ol", "p", "pre", "strong", "u", "ul",
+}  # fmt: skip
+
+
+def safe_description(text: str | None) -> Markup:
+    """A job description as HTML that is safe to render.
+
+    Some sources store the board's raw HTML, others plain text, so allowlisted
+    tags survive and everything else is escaped or removed.
+    """
+    return Markup(nh3.clean(text or "", tags=_DESCRIPTION_TAGS, attributes={"a": {"href"}}))
 
 
 def toast(request: Request, message: str, severity: str, *, code: int = 200) -> HTMLResponse:
