@@ -194,3 +194,11 @@ def test_page_still_loads_when_state_yaml_cannot_be_written(client: TestClient) 
         assert r.status_code == 200
     finally:
         state_path.chmod(0o644)
+
+
+def test_people_delete_is_tucked_away_with_a_labelled_confirmation(client: TestClient) -> None:
+    profiles.create("david", "David")
+    page = client.get("/profiles").text
+    assert '<details class="profile-delete">' in page
+    assert '<label for="confirm-david">Type David to confirm</label>' in page
+    assert 'id="confirm-david" name="confirm" required' in page
