@@ -1,33 +1,60 @@
-"""Load environment variables from `.env` files.
+"""Load Shortlist's environment variables from `.env` files.
 
 Order (first one to set a variable wins):
 1. The real environment (your shell, systemd, etc.).
 2. `.env` in the current directory, for running from the repo.
-3. `.env` in the Shortlist config dir (e.g. ~/.config/shortlist/.env), for
-   running from anywhere.
+3. `.env` in the Shortlist config dir (e.g. ~/.config/shortlist/.env).
 
-The config dir is resolved after step 2, so a project `.env` may set
-SHORTLIST_CONFIG_HOME. See `.env.example` for the variables Shortlist reads.
+Only Shortlist's own variables are taken from these files (see ALLOWED and
+`.env.example`). Anything else, such as ANTHROPIC_BASE_URL, proxy or HF_*
+settings, is ignored with a warning: a `.env` in some other project you run
+`shortlist` from must not be able to send your API key elsewhere. Path
+overrides (SHORTLIST_CONFIG_HOME / SHORTLIST_DATA_HOME) stay shell-only for
+the same reason.
 """
 
 from __future__ import annotations
 
+import logging
+import os
 from pathlib import Path
 
-from dotenv import load_dotenv
+from dotenv import dotenv_values
 
 from shortlist import paths
 
+logger = logging.getLogger(__name__)
+
+ALLOWED = frozenset(
+    {
+        "ANTHROPIC_API_KEY",
+        "USAJOBS_API_KEY",
+        "USAJOBS_EMAIL",
+        "ADZUNA_APP_ID",
+        "ADZUNA_APP_KEY",
+        "JOOBLE_API_KEY",
+        "SHORTLIST_ALLOWED_HOSTS",
+        "SHORTLIST_PROFILE",
+        "SHORTLIST_EMBED_DEVICE",
+    }
+)
+
+
+def _allowed(name: str) -> bool:
+    # *_API_KEY also covers a custom anthropic.key_env_var name in config.yaml.
+    return name in ALLOWED or name.endswith("_API_KEY")
+
 
 def load_env_files() -> list[Path]:
-    """Load the `.env` files that exist and return their paths, in load order."""
+    """Apply allowed variables from the `.env` files that exist; return their paths."""
     loaded: list[Path] = []
-
-    def load(path: Path) -> None:
-        if path.is_file():
-            load_dotenv(path, override=False)
-            loaded.append(path)
-
-    load(Path.cwd() / ".env")
-    load(paths.config_dir() / ".env")  # resolved now, after the project file
+    for path in (Path.cwd() / ".env", paths.config_dir() / ".env"):
+        if not path.is_file():
+            continue
+        loaded.append(path)
+        for name, value in dotenv_values(path).items():
+            if not _allowed(name):
+                logger.warning("ignoring %s from %s: not a Shortlist variable", name, path)
+            elif value is not None and name not in os.environ:
+                os.environ[name] = value
     return loaded

@@ -61,7 +61,7 @@ Shortlist reads API keys and settings from the environment. Put them in a `.env`
 - `.env` in the folder you run `shortlist` from (for example this repo), or
 - `~/.config/shortlist/.env` to use them from anywhere.
 
-Copy `.env.example` to start; it lists every variable Shortlist reads. Variables already set in your shell win, then the project `.env`, then the config dir's `.env`. `.env` is in `.gitignore`, so keys stay out of git. Tests never load `.env` (they set `SHORTLIST_NO_DOTENV=1`).
+Copy `.env.example` to start; it lists every variable Shortlist reads from `.env`. Only those (and any `*_API_KEY`) are taken from the files; anything else, such as `ANTHROPIC_BASE_URL`, proxies or the config/data path overrides, is ignored with a warning, so a `.env` in some other project can't redirect your API key. Variables already set in your shell win, then the project `.env`, then the config dir's `.env`. `.env` is in `.gitignore`, so keys stay out of git. Tests never load `.env` (they set `SHORTLIST_NO_DOTENV=1`).
 
 ## Web UI
 
