@@ -152,6 +152,48 @@ def test_resume_export_warns_when_pdf_runs_past_one_page(env, monkeypatch: pytes
     assert "2 pages" in result.output
 
 
+def test_resume_list_marks_the_active_one(env):
+    cfg, data, prof = env
+    prof.resume_path.write_text("# David")
+    (prof.resume_path.parent / "resume.v2.md").write_text("# Two")
+    result = runner.invoke(app, ["resume", "list", "-p", "david"])
+    assert result.exit_code == 0, result.output
+    lines = result.output.splitlines()
+    assert any(line.startswith("* main") for line in lines)
+    assert any(line.startswith("  v2") for line in lines)
+
+
+def test_resume_use_switches_the_active_resume(env):
+    cfg, data, prof = env
+    prof.resume_path.write_text("# David")
+    (prof.resume_path.parent / "resume.v2.md").write_text("# Two")
+    result = runner.invoke(app, ["resume", "use", "v2", "-p", "david"])
+    assert result.exit_code == 0, result.output
+    assert "re-rank" in result.output
+    assert profiles.load("david").active_resume == "v2"
+
+
+@pytest.mark.parametrize("name", ["missing", "../etc"])
+def test_resume_use_rejects_unknown_or_unsafe_names(env, name: str):
+    result = runner.invoke(app, ["resume", "use", name])
+    assert result.exit_code == 2
+    assert profiles.load("david").active_resume == "main"
+
+
+def test_resume_export_named_resume(env, monkeypatch: pytest.MonkeyPatch):
+    cfg, data, prof = env
+    (prof.resume_path.parent / "resume.v2.md").write_text("# Two")
+    _stub_renderers(monkeypatch)
+    result = runner.invoke(app, ["resume", "export", "-f", "pdf", "--resume", "v2"])
+    assert result.exit_code == 0, result.output
+    assert (prof.output_dir / "resume" / "David_Resume_v2.pdf").exists()
+
+
+def test_resume_export_rejects_unsafe_name(env):
+    result = runner.invoke(app, ["resume", "export", "--resume", "../x"])
+    assert result.exit_code == 2
+
+
 def test_resume_export_single_format(env, monkeypatch: pytest.MonkeyPatch):
     cfg, data, prof = env
     prof.resume_path.write_text("# David")

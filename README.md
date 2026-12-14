@@ -46,6 +46,9 @@ export ANTHROPIC_API_KEY=sk-ant-...
 shortlist rank                                 # full pipeline: adds Haiku rerank (Prefs key)
 shortlist tailor <job_id>                      # Sonnet: resume.md + cover.md + notes.md → PDF
 shortlist track <job_id> --status applied --applied-via "company website"
+shortlist resume list                          # saved resumes; * marks the one in use
+shortlist resume use v2                        # rank and tailor with resume.v2.md (then re-rank)
+shortlist resume export -f pdf --resume v2     # formatted PDF of any saved resume
 shortlist contacts add <job_id> --name "Jane Doe" --email jane@acme.com --role recruiter
 shortlist tui                                  # browse everything in the TUI
 shortlist web                                  # launch browser UI at http://127.0.0.1:8765
@@ -71,7 +74,7 @@ Every page is scoped to a person at `/p/<slug>/...`, with a header dropdown to s
 | Job detail | `/p/<slug>/job/{id}` | Full JD, tailored resume/cover/notes previews, status tracker |
 | Applications | `/p/<slug>/applications` | Kanban columns by status (tailored → offer / rejected) |
 | Costs | `/p/<slug>/costs` | This person's spend, plus the combined total across everyone |
-| Resume | `/p/<slug>/resume` | Upload or edit the resume used for ranking and tailoring |
+| Resume | `/p/<slug>/resume` | Keep several resumes, pick the one used for ranking and tailoring, upload, edit, download PDF or Word |
 | Settings | `/p/<slug>/settings` | Editable, validated YAML editor for config.yaml and prefs.yaml |
 
 Old pre-multi-person bookmarks (`/`, `/applications`, `/costs`, `/settings`, `/resume`) still

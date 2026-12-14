@@ -104,3 +104,24 @@ def test_resume_cache_recomputes_when_mtime_changes(tmp_path, fake_model):
 
     embed_resume_cached(db, resume, service=svc)
     assert len(encode_calls) == 1
+
+
+def test_resume_cache_is_per_file_so_switching_resumes_re_embeds(tmp_path, fake_model):
+    """Two resumes with the same mtime must not share a cached vector."""
+    import os
+
+    from shortlist.store.db import migrate
+
+    main = tmp_path / "resume.md"
+    v2 = tmp_path / "resume.v2.md"
+    main.write_text("Backend engineer")
+    v2.write_text("Radiology nurse")
+    os.utime(v2, (os.path.getmtime(main),) * 2)
+    db = tmp_path / "shortlist.sqlite"
+    migrate(db)
+    svc = EmbeddingService(_model=fake_model)
+
+    a = embed_resume_cached(db, main, service=svc)
+    b = embed_resume_cached(db, v2, service=svc)
+    np.testing.assert_array_equal(b, svc.encode("Radiology nurse"))
+    assert not np.array_equal(a, b)

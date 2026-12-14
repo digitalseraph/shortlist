@@ -103,3 +103,41 @@ def test_missing_resume_raises(prof: profiles.Profile) -> None:
     prof.resume_path.unlink()
     with pytest.raises(ResumeMissingError):
         export_resume(prof, "pdf")
+
+
+def test_filename_names_a_resume_that_is_neither_main_nor_active(prof: profiles.Profile) -> None:
+    assert export_filename(prof, "pdf", "v2") == "Samantha_Cooper_Resume_v2.pdf"
+    assert export_filename(prof, "pdf", "main") == "Samantha_Cooper_Resume.pdf"
+
+
+def test_filename_stays_plain_for_the_active_resume(prof: profiles.Profile) -> None:
+    from shortlist import resumes
+
+    resumes.save(prof, "v2", "# Two")
+    resumes.set_active(prof, "v2")
+    active = profiles.load("sam")
+    assert export_filename(active, "docx", "v2") == "Samantha_Cooper_Resume.docx"
+    assert export_filename(active, "docx") == "Samantha_Cooper_Resume.docx"
+
+
+def test_export_renders_the_named_resume(
+    prof: profiles.Profile, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from shortlist import resumes
+
+    v2 = resumes.save(prof, "v2", "# Two")
+    seen: list[Path] = []
+
+    def fake_pdf(md: Path, out: Path, **_: object) -> None:
+        seen.append(md)
+        out.write_bytes(b"%PDF-")
+
+    monkeypatch.setattr(resume_export, "render_md_to_pdf", fake_pdf)
+    out = export_resume(prof, "pdf", "v2")
+    assert seen == [v2]
+    assert out.name == "Samantha_Cooper_Resume_v2.pdf"
+
+
+def test_export_of_a_missing_named_resume_raises(prof: profiles.Profile) -> None:
+    with pytest.raises(ResumeMissingError):
+        export_resume(prof, "pdf", "nope")

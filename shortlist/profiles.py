@@ -21,6 +21,7 @@ import yaml
 
 from shortlist import paths
 from shortlist.config import DEFAULT_PREFS_YAML
+from shortlist.resumes import MAIN, active_name, resume_file
 from shortlist.store.db import migrate
 
 _SLUG_RE = re.compile(r"^[a-z0-9-]{1,32}\Z")
@@ -51,6 +52,8 @@ class Profile:
     resume_path: Path
     original_resume_path: Path
     output_dir: Path
+    # Which saved resume `resume_path` points at; see shortlist.resumes.
+    active_resume: str = MAIN
 
 
 def validate_slug(slug: str) -> str:
@@ -71,16 +74,18 @@ def profile_dirs(slug: str) -> tuple[Path, Path]:
     )
 
 
-def _build(slug: str, display_name: str) -> Profile:
+def _build(slug: str, display_name: str, active_resume: object = None) -> Profile:
     config_root, data_root = profile_dirs(slug)
+    active = active_name(data_root, active_resume)
     return Profile(
         slug=slug,
         display_name=display_name,
         db_path=data_root / "db.sqlite",
         prefs_path=config_root / "prefs.yaml",
-        resume_path=data_root / "resume.md",
+        resume_path=resume_file(data_root, active),
         original_resume_path=data_root / "resume.original",
         output_dir=data_root / "output",
+        active_resume=active,
     )
 
 
@@ -127,7 +132,7 @@ def load(slug: str) -> Profile:
     elif not isinstance(data, dict):
         raise ProfileNotFoundError(f"profile {slug!r} has a malformed profile.yaml")
     config_root.mkdir(parents=True, exist_ok=True)
-    prof = _build(slug, str(data.get("display_name", slug)))
+    prof = _build(slug, str(data.get("display_name", slug)), data.get("active_resume"))
     if not prof.prefs_path.exists():
         prof.prefs_path.write_text(DEFAULT_PREFS_YAML)
     return prof

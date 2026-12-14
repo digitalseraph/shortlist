@@ -7,6 +7,7 @@ from importlib import resources
 from pathlib import Path
 from typing import Literal, get_args
 
+from shortlist import resumes
 from shortlist.profiles import Profile
 from shortlist.tailor.pdf import render_md_to_docx, render_md_to_pdf
 
@@ -22,10 +23,18 @@ class ResumeMissingError(FileNotFoundError):
     """The profile has no saved resume.md to export."""
 
 
-def export_filename(profile: Profile, fmt: ExportFormat) -> str:
-    """`Jane_Doe_Resume.pdf`, or the slug when the name has no usable characters."""
+def export_filename(profile: Profile, fmt: ExportFormat, resume: str | None = None) -> str:
+    """`Jane_Doe_Resume.pdf`, or the slug when the name has no usable characters.
+
+    The main and active resumes keep that plain name, the one you send out;
+    any other resume adds its name, e.g. `Jane_Doe_Resume_v2.pdf`.
+    """
     stem = re.sub(r"[^A-Za-z0-9]+", "_", profile.display_name).strip("_") or profile.slug
-    return f"{stem}_Resume.{fmt}"
+    if resume not in (None, resumes.MAIN, profile.active_resume):
+        stem += f"_Resume_{resumes.validate_name(resume)}"
+    else:
+        stem += "_Resume"
+    return f"{stem}.{fmt}"
 
 
 def pdf_page_count(path: Path) -> int:
@@ -44,18 +53,19 @@ def _set_docx_properties(path: Path, title: str, author: str) -> None:
     doc.save(str(path))
 
 
-def export_resume(profile: Profile, fmt: ExportFormat) -> Path:
-    """Write the formatted resume under `output/resume/` and return its path."""
-    if not profile.resume_path.exists():
-        raise ResumeMissingError(f"resume not found at {profile.resume_path}")
-    out = profile.output_dir / "resume" / export_filename(profile, fmt)
+def export_resume(profile: Profile, fmt: ExportFormat, resume: str | None = None) -> Path:
+    """Write resume `resume` (default: the active one) formatted under `output/resume/`."""
+    source = profile.resume_path if resume is None else resumes.path_for(profile, resume)
+    if not source.exists():
+        raise ResumeMissingError(f"resume not found at {source}")
+    out = profile.output_dir / "resume" / export_filename(profile, fmt, resume)
     out.parent.mkdir(parents=True, exist_ok=True)
     title = f"{profile.display_name} Resume"
     templates = resources.files("shortlist.templates")
     if fmt == "pdf":
         with resources.as_file(templates.joinpath("resume-template.tex")) as template_path:
             render_md_to_pdf(
-                profile.resume_path,
+                source,
                 out,
                 template=template_path,
                 from_format=RESUME_MARKDOWN,
@@ -63,8 +73,6 @@ def export_resume(profile: Profile, fmt: ExportFormat) -> Path:
             )
     else:
         with resources.as_file(templates.joinpath("resume-reference.docx")) as reference:
-            render_md_to_docx(
-                profile.resume_path, out, from_format=RESUME_MARKDOWN, reference_doc=reference
-            )
+            render_md_to_docx(source, out, from_format=RESUME_MARKDOWN, reference_doc=reference)
         _set_docx_properties(out, title, profile.display_name)
     return out

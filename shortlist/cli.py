@@ -539,16 +539,52 @@ def logs_cmd(
 
 # --- resume subgroup --------------------------------------------------------
 
-resume_app = typer.Typer(help="Work with the saved resume.")
+resume_app = typer.Typer(help="Work with the saved resumes.")
 app.add_typer(resume_app, name="resume")
+
+
+@resume_app.command("list")
+def resume_list_cmd(
+    profile: str | None = typer.Option(None, "--profile", "-p", help="Which person."),
+) -> None:
+    """List saved resumes; * marks the one ranking and tailoring use."""
+    from shortlist import resumes
+
+    prof = _resolve(profile)
+    found = resumes.list_resumes(prof)
+    if not found:
+        typer.echo("no resumes yet; save one on the Resume page")
+    for r in found:
+        mark = "*" if r.is_active else " "
+        typer.echo(f"{mark} {r.name:<12} {r.modified:%Y-%m-%d %H:%M}  {r.path.name}")
+
+
+@resume_app.command("use")
+def resume_use_cmd(
+    name: str = typer.Argument(..., help="Resume name, e.g. main or v2."),
+    profile: str | None = typer.Option(None, "--profile", "-p", help="Which person."),
+) -> None:
+    """Make NAME the resume that ranking and tailoring read."""
+    from shortlist import resumes
+
+    prof = _resolve(profile)
+    try:
+        resumes.set_active(prof, name)
+    except resumes.ResumeError as exc:
+        console.print(f"[red]error[/red] {exc}", highlight=False)
+        raise typer.Exit(code=2) from exc
+    typer.echo(f"now using {name!r}; re-rank jobs to reflect it")
 
 
 @resume_app.command("export")
 def resume_export_cmd(
     fmt: str = typer.Option("all", "--format", "-f", help="pdf, docx or all."),
+    resume: str | None = typer.Option(
+        None, "--resume", "-r", help="Which resume; defaults to the active one."
+    ),
     profile: str | None = typer.Option(None, "--profile", "-p", help="Which person."),
 ) -> None:
-    """Write a formatted PDF and/or Word copy of resume.md to output/resume/."""
+    """Write a formatted PDF and/or Word copy of a resume to output/resume/."""
     from typing import cast
 
     from shortlist.resume_export import (
@@ -558,16 +594,23 @@ def resume_export_cmd(
         export_resume,
         pdf_page_count,
     )
+    from shortlist.resumes import ResumeError, validate_name
     from shortlist.tailor.pdf import PandocMissingError, PandocRenderError
 
     if fmt != "all" and fmt not in EXPORT_FORMATS:
         console.print(f"[red]error[/red] --format must be pdf, docx or all, not {fmt!r}")
         raise typer.Exit(code=2)
+    if resume is not None:
+        try:
+            validate_name(resume)
+        except ResumeError as exc:
+            console.print(f"[red]error[/red] {exc}", highlight=False)
+            raise typer.Exit(code=2) from exc
     formats = EXPORT_FORMATS if fmt == "all" else (cast(ExportFormat, fmt),)
     prof = _resolve(profile)
     for one in formats:
         try:
-            out = export_resume(prof, one)
+            out = export_resume(prof, one, resume)
         except ResumeMissingError as exc:
             console.print(f"[red]error[/red] {exc}")
             raise typer.Exit(code=2) from exc

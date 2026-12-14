@@ -1,25 +1,74 @@
 {% extends "base.html" %}
 {% block title %}Resume - {{ active.display_name }}{% endblock %}
 {% block content %}
+{% set base = "/p/" ~ active.slug ~ "/resume" %}
 <h1>Resume - {{ active.display_name }}</h1>
 {% if note %}<p class="dim">{{ note }}</p>{% endif %}
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
 
-<form method="post" action="/p/{{ active.slug }}/resume/upload" enctype="multipart/form-data">
+{% if resumes %}
+<h2>Your resumes</h2>
+<p class="dim small">Ranking and tailoring use the one marked in use. Fetching doesn't read a resume.</p>
+<table>
+  <thead><tr><th>Name</th><th>Status</th><th>Changed</th><th>Download</th><th></th></tr></thead>
+  <tbody>
+  {% for r in resumes %}
+  <tr>
+    <td>{% if r.name == resume %}<strong>{{ r.name }}</strong>{% else %}<a href="{{ base }}?resume={{ r.name }}">{{ r.name }}</a>{% endif %}</td>
+    <td>
+      {% if r.is_active %}<strong>In use</strong>{% else %}
+      <form method="post" action="{{ base }}/use">
+        <input type="hidden" name="resume" value="{{ r.name }}">
+        <button type="submit">Use this one</button>
+      </form>
+      {% endif %}
+    </td>
+    <td class="dim">{{ r.modified.strftime("%Y-%m-%d %H:%M") }}</td>
+    <td>
+      <a href="{{ base }}/export.pdf?resume={{ r.name }}" download>PDF</a> ·
+      <a href="{{ base }}/export.docx?resume={{ r.name }}" download>Word</a>
+    </td>
+    <td>{% if not r.is_active and r.name != "main" %}<a href="{{ base }}?resume={{ r.name }}&delete=1">Delete</a>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+{% if confirm_delete and resume != "main" and resume != active.active_resume %}
+<form method="post" action="{{ base }}/delete">
+  <input type="hidden" name="resume" value="{{ resume }}">
+  <p>Delete the {{ resume }} resume? This can't be undone.</p>
+  <input name="confirm" placeholder="type {{ resume }} to confirm" required autocomplete="off">
+  <button type="submit" class="danger">Delete</button>
+  <a href="{{ base }}?resume={{ resume }}">Cancel</a>
+</form>
+{% endif %}
+
+<h2>Editing: {{ resume }}{% if resume == active.active_resume %} <span class="dim small">(in use)</span>{% endif %}</h2>
+
+<form method="post" action="{{ base }}/upload" enctype="multipart/form-data">
+  <input type="hidden" name="resume" value="{{ resume }}">
   <input type="file" name="file" accept=".md,.txt,.pdf,.docx" required>
+  <label>into a new resume named <input name="new_name" size="12" placeholder="optional"></label>
   <button type="submit">Upload</button>
-  <span class="dim small">Markdown, text, PDF or DOCX, up to 2 MB. Nothing is saved
-  until you press Save below.</span>
+  <span class="dim small">Markdown, text, PDF or DOCX, up to 2 MB. Without a new name it goes
+  into {{ resume }}. Nothing is saved until you press Save below.</span>
 </form>
 
-<form method="post" action="/p/{{ active.slug }}/resume">
+<form method="post" action="{{ base }}">
+  <input type="hidden" name="resume" value="{{ resume }}">
   <textarea name="text" rows="30" cols="100" spellcheck="false">{{ text }}</textarea>
   <button type="submit">Save</button>
+  <label>or save as a new copy named <input name="new_name" size="12"></label>
+  <button type="submit" formaction="{{ base }}/copy">Save as new copy</button>
+  <span class="dim small">Names use a-z, 0-9 and -, up to 32 characters.</span>
 </form>
 
 <p>
-  Formatted copy of the saved resume:
-  <a href="/p/{{ active.slug }}/resume/export.pdf" download>Download PDF</a> ·
-  <a href="/p/{{ active.slug }}/resume/export.docx" download>Download Word</a>
+  Formatted copy of {{ resume }}:
+  <a href="{{ base }}/export.pdf?resume={{ resume }}" download>Download PDF</a> ·
+  <a href="{{ base }}/export.docx?resume={{ resume }}" download>Download Word</a>
   <span class="dim small">Save first - downloads use the last saved version.</span>
   {% if pdf_pages %}<br><span class="dim small">Last PDF export: {{ pdf_pages }} page{{ "s" if pdf_pages != 1 }}{% if pdf_pages > 1 %} - most resumes fit on one{% endif %}.</span>{% endif %}
 </p>
