@@ -15,6 +15,7 @@ effect. Work saved before the stop stays saved.
 from __future__ import annotations
 
 import logging
+import os
 import threading
 import time
 from collections.abc import Generator
@@ -80,8 +81,8 @@ def start(db_path: Path, kind: str) -> int:
     migrate(db_path)
     with connect(db_path) as conn:
         cur = conn.execute(
-            "INSERT INTO task_runs (kind, started_at, status) VALUES (?, ?, 'running')",
-            (kind, _now()),
+            "INSERT INTO task_runs (kind, started_at, status, pid) VALUES (?, ?, 'running', ?)",
+            (kind, _now(), os.getpid()),
         )
         return int(cur.lastrowid or 0)
 
@@ -124,15 +125,45 @@ def get(db_path: Path, run_id: int) -> Run | None:
     return _run(row) if row else None
 
 
+def _process_alive(pid: int | None) -> bool:
+    """Is the process that started a run still there? Unknown (None) counts as gone:
+    such rows predate pids, and every process that wrote them has since restarted."""
+    if pid is None:
+        return False
+    try:
+        os.kill(pid, 0)  # signal 0: existence check only
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True  # alive, owned by someone else
+    return True
+
+
+def _owner_pid(db_path: Path, run_id: int) -> int | None:
+    with connect(db_path) as conn:
+        row = conn.execute("SELECT pid FROM task_runs WHERE id = ?", (run_id,)).fetchone()
+    return row[0] if row else None
+
+
 def request_cancel(db_path: Path, run_id: int) -> bool:
-    """Ask a run to stop at its next check point. False if it is not running."""
+    """Ask a run to stop at its next check point. False if it is not running.
+
+    A run whose process has gone (e.g. the server restarted) can't reach a
+    check point, so it is closed at once.
+    """
     migrate(db_path)
     with connect(db_path) as conn:
         cur = conn.execute(
             "UPDATE task_runs SET cancel_requested = 1 WHERE id = ? AND status = 'running'",
             (run_id,),
         )
-        return cur.rowcount == 1
+        if cur.rowcount != 1:
+            return False
+    if not _process_alive(_owner_pid(db_path, run_id)):
+        finish(
+            db_path, run_id, "cancelled", "Stopped. It had already ended when Shortlist restarted."
+        )
+    return True
 
 
 def cancel_requested(db_path: Path, run_id: int) -> bool:
@@ -160,6 +191,11 @@ def active(db_path: Path, kind: str) -> Run | None:
             (kind,),
         ).fetchone()
     if row is None:
+        return None
+    run = _run(row)
+    if not _process_alive(_owner_pid(db_path, run.id)):
+        # Its process is gone (server restart, crash): it will never finish itself.
+        finish(db_path, run.id, "interrupted", run.summary)
         return None
     last_seen = datetime.fromisoformat(row[7])
     if datetime.now(UTC) - last_seen > ACTIVE_WINDOW:

@@ -225,3 +225,63 @@ def test_ctrl_c_without_a_summary_says_how_it_stopped(db: Path) -> None:
 
     [run] = runs.list_runs(db)
     assert (run.status, run.summary) == ("cancelled", "Stopped with Ctrl+C.")
+
+
+def _dead_pid() -> int:
+    """The pid of a process that has already exited."""
+    import subprocess
+    import sys
+
+    proc = subprocess.Popen([sys.executable, "-c", "pass"])
+    proc.wait()
+    return proc.pid
+
+
+def _set_pid(db: Path, run_id: int, pid: int | None) -> None:
+    with store_db.connect(db) as conn:
+        conn.execute("UPDATE task_runs SET pid = ? WHERE id = ?", (pid, run_id))
+
+
+def test_a_run_records_the_process_running_it(db: Path) -> None:
+    import os
+
+    run_id = runs.start(db, "fetch")
+    with store_db.connect(db) as conn:
+        (pid,) = conn.execute("SELECT pid FROM task_runs WHERE id = ?", (run_id,)).fetchone()
+    assert pid == os.getpid()
+
+
+def test_a_run_whose_process_died_is_not_active(db: Path) -> None:
+    """A server restart kills the run's thread; it must not look like it's still going."""
+    run_id = runs.start(db, "fetch")
+    _set_pid(db, run_id, _dead_pid())
+
+    assert runs.active(db, "fetch") is None
+    run = runs.get(db, run_id)
+    assert run is not None and run.status == "interrupted"
+
+
+def test_stopping_a_run_whose_process_died_closes_it_now(db: Path) -> None:
+    run_id = runs.start(db, "fetch")
+    _set_pid(db, run_id, _dead_pid())
+
+    assert runs.request_cancel(db, run_id) is True
+    run = runs.get(db, run_id)
+    assert run is not None and run.status == "cancelled"
+
+
+def test_stopping_a_run_from_before_pids_were_recorded_closes_it_now(db: Path) -> None:
+    run_id = runs.start(db, "fetch")
+    _set_pid(db, run_id, None)
+
+    assert runs.request_cancel(db, run_id) is True
+    run = runs.get(db, run_id)
+    assert run is not None and run.status == "cancelled"
+
+
+def test_stopping_a_live_run_only_asks_it_to_stop(db: Path) -> None:
+    run_id = runs.start(db, "fetch")  # owned by this (live) test process
+
+    assert runs.request_cancel(db, run_id) is True
+    run = runs.get(db, run_id)
+    assert run is not None and run.status == "running" and run.cancel_requested
