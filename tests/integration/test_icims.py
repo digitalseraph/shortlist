@@ -111,5 +111,8 @@ def test_logs_progress_per_portal(caplog: pytest.LogCaptureFixture) -> None:
     progress = [r.getMessage() for r in caplog.records if getattr(r, "progress", False)]
     assert progress == [
         "icims: searching Northside Hospital (1 of 1)",
+        'icims: Northside Hospital: search 1 of 1, "PACS"',
+        'icims: Northside Hospital: "PACS" found 2 jobs, 2 not seen yet in this search',
+        "icims: Northside Hospital: read 2 of 2 job pages",
         "icims: Northside Hospital: 2 jobs",
     ]

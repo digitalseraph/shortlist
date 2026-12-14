@@ -353,23 +353,46 @@ class IcimsSource(Source):
                 continue
             logger.info("icims: searching %s (%d of %d)", portal.company, n, total, extra=progress)
             found = 0
-            for query in self._queries:
+            for q, query in enumerate(self._queries, start=1):
+                logger.info(
+                    'icims: %s: search %d of %d, "%s"',
+                    portal.company,
+                    q,
+                    len(self._queries),
+                    query,
+                    extra=progress,
+                )
                 # Keep the pages read before a failure; their jobs are still good.
                 hits: list[SearchHit] = []
                 try:
                     hits.extend(self._search(portal, query))
                 except httpx.HTTPError as e:
                     logger.warning("icims: search failed for %s %r: %s", portal.host, query, e)
-                for hit in hits:
-                    key = f"{portal.prefix}:{hit.job_id}"
-                    if key in seen:
-                        continue
-                    seen.add(key)
+                new = [h for h in hits if f"{portal.prefix}:{h.job_id}" not in seen]
+                seen.update(f"{portal.prefix}:{h.job_id}" for h in new)
+                logger.info(
+                    'icims: %s: "%s" found %d jobs, %d not seen yet in this search',
+                    portal.company,
+                    query,
+                    len(hits),
+                    len(new),
+                    extra=progress,
+                )
+                for i, hit in enumerate(new, start=1):
                     try:
                         job = self._job(portal, hit)
                     except (httpx.HTTPError, ValueError) as e:
                         logger.warning("icims: job %s failed: %s", hit.url, e)
                         continue
+                    finally:
+                        if i % 5 == 0 or i == len(new):
+                            logger.info(
+                                "icims: %s: read %d of %d job pages",
+                                portal.company,
+                                i,
+                                len(new),
+                                extra=progress,
+                            )
                     found += 1
                     yield job
             logger.info("icims: %s: %d jobs", portal.company, found, extra=progress)

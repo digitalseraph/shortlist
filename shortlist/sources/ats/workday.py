@@ -34,7 +34,6 @@ import httpx
 from pydantic import HttpUrl
 from tenacity import (
     RetryCallState,
-    before_sleep_log,
     retry,
     retry_if_exception,
     stop_after_attempt,
@@ -173,6 +172,7 @@ def _normalize(
     )
 
 
+_ATTEMPTS = 4  # one try plus three retries
 _RATE_LIMIT_WAIT_S = 15.0  # pause after a 429 that gives no Retry-After
 _MAX_RETRY_AFTER_S = 60.0
 _backoff = wait_exponential_jitter(initial=1, max=8)
@@ -205,6 +205,24 @@ def _retry_wait(state: RetryCallState) -> float:
     return float(_backoff(state))
 
 
+def _log_retry(state: RetryCallState) -> None:
+    """Say plainly that a site is being waited on, instead of tenacity's own line."""
+    exc = state.outcome.exception() if state.outcome else None
+    url = str(state.args[2]) if len(state.args) > 2 else ""
+    tenant = (urlparse(url).hostname or "workday").split(".")[0]
+    wait = state.next_action.sleep if state.next_action else 0
+    limited = isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 429
+    reason = "is limiting requests" if limited else f"did not answer ({exc})"
+    logger.warning(
+        "workday: %s %s; waiting %.0f s, then retry %d of %d",
+        tenant,
+        reason,
+        wait,
+        state.attempt_number,
+        _ATTEMPTS - 1,
+    )
+
+
 class WorkdayClient:
     def __init__(self, *, timeout: float = 20.0):
         self._client = httpx.Client(
@@ -218,9 +236,9 @@ class WorkdayClient:
 
     @retry(
         retry=retry_if_exception(_is_retryable),
-        stop=stop_after_attempt(4),
+        stop=stop_after_attempt(_ATTEMPTS),
         wait=_retry_wait,
-        before_sleep=before_sleep_log(logger, logging.WARNING),
+        before_sleep=_log_retry,
         reraise=True,
     )
     def _send(self, method: str, url: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -313,20 +331,19 @@ class WorkdaySource(Source):
         now: datetime,
         seen: set[tuple[str, str]],
     ) -> Iterator[RawJob]:
-        for query in self._queries:
+        progress = {"progress": True}
+        name = site.company
+        for n, query in enumerate(self._queries, start=1):
+            logger.info(
+                'workday: %s: search %d of %d, "%s"',
+                name,
+                n,
+                len(self._queries),
+                query,
+                extra=progress,
+            )
             try:
-                for posting in self._search_all(site, query):
-                    key = (site.host, posting["externalPath"])
-                    if key in seen:
-                        continue
-                    seen.add(key)
-                    if self._title_filter and not self._title_filter(posting.get("title") or ""):
-                        continue
-                    if _last_segment(posting["externalPath"]) in self._known:
-                        continue  # stored by an earlier search; no detail call
-                    job = self._fetch_detail(site, posting, now)
-                    if job:
-                        yield job
+                postings = list(self._search_all(site, query))
             except httpx.HTTPStatusError as e:
                 if e.response.status_code == 429:
                     # Still throttled after every retry: more queries only draw more 429s.
@@ -338,11 +355,56 @@ class WorkdaySource(Source):
                 logger.warning(
                     "workday search %r failed for %s/%s: %s", query, site.host, site.site, e
                 )
+                continue
             except (httpx.HTTPError, ValueError, KeyError) as e:
                 # Any other failed search costs that query, not the site.
                 logger.warning(
                     "workday search %r failed for %s/%s: %s", query, site.host, site.site, e
                 )
+                continue
+            matching, new = self._triage(site, postings, seen)
+            logger.info(
+                'workday: %s: "%s" found %d postings, %d match your titles, %d new',
+                name,
+                query,
+                len(postings),
+                matching,
+                len(new),
+                extra=progress,
+            )
+            saved = 0
+            for i, posting in enumerate(new, start=1):
+                job = self._fetch_detail(site, posting, now)
+                if job:
+                    saved += 1
+                    yield job
+                if i % 5 == 0 or i == len(new):
+                    logger.info(
+                        "workday: %s: saved %d of %d new jobs",
+                        name,
+                        saved,
+                        len(new),
+                        extra=progress,
+                    )
+
+    def _triage(
+        self, site: WorkdaySite, postings: list[dict[str, Any]], seen: set[tuple[str, str]]
+    ) -> tuple[int, list[dict[str, Any]]]:
+        """(how many match the titles, the matching ones not stored yet). Each
+        posting is looked at once per fetch, whichever query found it first."""
+        matching = 0
+        new: list[dict[str, Any]] = []
+        for posting in postings:
+            key = (site.host, posting["externalPath"])
+            if key in seen:
+                continue
+            seen.add(key)
+            if self._title_filter and not self._title_filter(posting.get("title") or ""):
+                continue
+            matching += 1
+            if _last_segment(posting["externalPath"]) not in self._known:
+                new.append(posting)
+        return matching, new
 
     def _search_all(self, site: WorkdaySite, query: str) -> Iterator[dict[str, Any]]:
         offset, total = 0, None

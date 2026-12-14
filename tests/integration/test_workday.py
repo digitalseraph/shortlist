@@ -227,8 +227,39 @@ def test_logs_progress_per_site(caplog: pytest.LogCaptureFixture) -> None:
     progress = [r.getMessage() for r in caplog.records if getattr(r, "progress", False)]
     assert progress == [
         "workday: searching Wellstar Health (1 of 1)",
+        'workday: Wellstar Health: search 1 of 1, "epic"',
+        'workday: Wellstar Health: "epic" found 3 postings, 3 match your titles, 3 new',
+        "workday: Wellstar Health: saved 3 of 3 new jobs",
         "workday: Wellstar Health: 3 jobs",
     ]
+
+
+@respx.mock
+def test_progress_counts_skipped_titles_and_known_postings(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    _mock_wellstar()
+    page1 = _load("search_page1.json")["jobPostings"]
+    src = WorkdaySource([WELLSTAR], ["epic"], delay_s=0, title_filter=lambda t: "Analyst" in t)
+    src.remember({f"https://x/wellstarcareers{page1[0]['externalPath']}"})
+    with caplog.at_level(logging.INFO, logger="shortlist.sources.ats.workday"):
+        list(src.fetch(since=None))
+
+    progress = [r.getMessage() for r in caplog.records if getattr(r, "progress", False)]
+    assert 'workday: Wellstar: "epic" found 3 postings, 2 match your titles, 1 new' in progress
+
+
+@respx.mock
+def test_rate_limit_wait_is_logged_in_plain_words(caplog: pytest.LogCaptureFixture) -> None:
+    respx.post(f"{API}/jobs").mock(
+        side_effect=[httpx.Response(429), httpx.Response(200, json={"total": 0, "jobPostings": []})]
+    )
+    with caplog.at_level(logging.WARNING, logger="shortlist.sources.ats.workday"):
+        list(WorkdaySource([WELLSTAR], ["epic"], delay_s=0).fetch(since=None))
+
+    messages = [r.getMessage() for r in caplog.records]
+    assert any(m.startswith("workday: wellstar is limiting requests; waiting") for m in messages)
+    assert not any(m.startswith("Retrying") for m in messages)
 
 
 @respx.mock
