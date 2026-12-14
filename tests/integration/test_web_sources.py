@@ -118,3 +118,13 @@ def test_sources_are_grouped_by_how_they_are_reached(client: TestClient) -> None
     assert positions == sorted(positions)
     assert 'class="save-bar"' in page
     assert 'aria-describedby="h-lever_companies"' in page
+
+
+def test_source_settings_are_folded_with_an_entry_count(client: TestClient) -> None:
+    client.post("/p/sam/sources", data=_form(lever_companies="acme\nbeta", **{"on.lever": "on"}))
+    page = client.get("/p/sam/sources").text
+    assert '<details class="source-settings">' in page
+    assert '<details class="source-settings" open' not in page
+    assert "Settings (2 entries)" in page
+    # Folded fields still post their values.
+    assert "acme\nbeta" in page

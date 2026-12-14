@@ -27,16 +27,22 @@
       <p class="source-about" id="about-{{ info.key }}">{{ info.targets }}. {{ info.description }}</p>
       <label class="check toggle"><input type="checkbox" name="on.{{ info.key }}"{% if card.switched_on %} checked{% endif %}> Use {{ info.label }}</label>
       {% if card.note %}<p class="source-note" id="note-{{ info.key }}">{{ card.note }}</p>{% endif %}
-      {% if info.caution %}<p class="hint">Good to know: {{ info.caution }}</p>{% endif %}
-      {% if card.missing_env %}<p class="hint">Needs {{ card.missing_env | join(", ") }} set where Shortlist runs.</p>
-      {% elif info.env %}<p class="hint">Uses {{ info.env | join(", ") }}, which is set.</p>{% endif %}
-      {% for setting in info.fields %}
-      <div class="field">
-        <label for="f-{{ setting.name }}">{{ setting.label }}</label>
-        <textarea id="f-{{ setting.name }}" name="{{ setting.name }}" rows="3" spellcheck="false"{% if setting.help %} aria-describedby="h-{{ setting.name }}"{% endif %}>{{ (values.get(setting.name) or []) | join("\n") }}</textarea>
-        {% if setting.help %}<p class="hint" id="h-{{ setting.name }}">{{ setting.help }}</p>{% endif %}
-      </div>
-      {% endfor %}
+      {% set entries = namespace(n=0) %}{% for setting in info.fields %}{% set entries.n = entries.n + ((values.get(setting.name) or []) | length) %}{% endfor %}
+      {% if info.fields or info.caution or info.env %}
+      <details class="source-settings">
+        <summary>Settings{% if info.fields %} ({{ entries.n }} {{ "entry" if entries.n == 1 else "entries" }}){% endif %}</summary>
+        {% if info.caution %}<p class="hint">Good to know: {{ info.caution }}</p>{% endif %}
+        {% if card.missing_env %}<p class="hint">Needs {{ card.missing_env | join(", ") }} set where Shortlist runs.</p>
+        {% elif info.env %}<p class="hint">Uses {{ info.env | join(", ") }}, which is set.</p>{% endif %}
+        {% for setting in info.fields %}
+        <div class="field">
+          <label for="f-{{ setting.name }}">{{ setting.label }}</label>
+          <textarea id="f-{{ setting.name }}" name="{{ setting.name }}" rows="3" spellcheck="false"{% if setting.help %} aria-describedby="h-{{ setting.name }}"{% endif %}>{{ (values.get(setting.name) or []) | join("\n") }}</textarea>
+          {% if setting.help %}<p class="hint" id="h-{{ setting.name }}">{{ setting.help }}</p>{% endif %}
+        </div>
+        {% endfor %}
+      </details>
+      {% endif %}
       {% if card.status %}
       <p class="source-footer">
         {{ card.status.job_count }} job{{ "s" if card.status.job_count != 1 }} stored.

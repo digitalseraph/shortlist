@@ -760,3 +760,8 @@ tbody th { font-weight: 400; }
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
   .spinner { border-top-color: var(--line-strong); }
 }
+
+/* Sources: each card's settings stay folded until opened. */
+.source-settings { margin-top: 0.5rem; }
+.source-settings > summary { cursor: pointer; color: var(--action); font-weight: 600; width: fit-content; }
+.source-settings[open] > summary { margin-bottom: 0.5rem; }
