@@ -33,6 +33,9 @@ class StudyItem(BaseModel):
     status: Status
     evidence: str = ""
     study: str = ""
+    # False when a "have" item's evidence isn't in the resume text, so the UI
+    # can say so instead of trusting it. Set after parsing, not by the model.
+    verified: bool = True
 
     @model_validator(mode="after")
     def _check_fields(self) -> StudyItem:
@@ -49,6 +52,11 @@ _ITEMS = TypeAdapter(list[StudyItem])
 
 class StudyParseError(RuntimeError):
     pass
+
+
+class StudyTruncatedError(RuntimeError):
+    """The reply hit max_tokens. Retrying would cost a second call and likely
+    stop at the same place, so this is not retried."""
 
 
 @dataclass(frozen=True)
@@ -119,6 +127,31 @@ def parse_study_output(text: str) -> list[StudyItem]:
         raise StudyParseError(f"unexpected study list shape: {e}") from e
 
 
+def _squash(text: str) -> str:
+    return " ".join(text.split()).lower()
+
+
+def _mark_unverified(items: list[StudyItem], resume: str) -> list[StudyItem]:
+    """Flag "have" items whose quoted evidence isn't in the resume (case and
+    whitespace ignored)."""
+    haystack = _squash(resume)
+    return [
+        item.model_copy(update={"verified": _squash(item.evidence.strip("\"'")) in haystack})
+        if item.status == "have"
+        else item
+        for item in items
+    ]
+
+
+def _reply_text(msg: Any) -> str:
+    """The first text block of a reply, or "" when there is none."""
+    if msg.stop_reason == "max_tokens":
+        raise StudyTruncatedError(
+            "the study list was cut off at max_tokens; try again with a shorter description"
+        )
+    return next((b.text for b in msg.content if isinstance(getattr(b, "text", None), str)), "")
+
+
 def make_study_list(
     *,
     client: Any,
@@ -139,28 +172,35 @@ def make_study_list(
         system=SYSTEM,
         messages=[{"role": "user", "content": user}],
     )
-    text = msg.content[0].text
     in_tok = int(msg.usage.input_tokens)
     out_tok = int(msg.usage.output_tokens)
+    text = _reply_text(msg)
     try:
         items = parse_study_output(text)
     except StudyParseError:
         logger.warning("study list: first parse failed, retrying with corrective prompt")
+        # The API rejects an empty assistant turn, so fold the correction into
+        # one user turn when the first reply had no text.
+        messages: list[dict[str, str]] = (
+            [
+                {"role": "user", "content": user},
+                {"role": "assistant", "content": text},
+                {"role": "user", "content": _CORRECTIVE},
+            ]
+            if text.strip()
+            else [{"role": "user", "content": f"{user}\n\n{_CORRECTIVE}"}]
+        )
         msg2 = client.messages.create(
             model=model,
             max_tokens=max_tokens,
             system=SYSTEM + "\n" + _CORRECTIVE,
-            messages=[
-                {"role": "user", "content": user},
-                {"role": "assistant", "content": text},
-                {"role": "user", "content": _CORRECTIVE},
-            ],
+            messages=messages,
         )
         in_tok += int(msg2.usage.input_tokens)
         out_tok += int(msg2.usage.output_tokens)
-        items = parse_study_output(msg2.content[0].text)
+        items = parse_study_output(_reply_text(msg2))
     return StudyResult(
-        items=items,
+        items=_mark_unverified(items, resume),
         model=model,
         cost_usd=estimate_cost(input_tokens=in_tok, output_tokens=out_tok),
         tokens_in=in_tok,

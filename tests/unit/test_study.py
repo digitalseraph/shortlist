@@ -6,7 +6,9 @@ import pytest
 from shortlist.ranker.llm_rerank import estimate_cost
 from shortlist.study import (
     SYSTEM,
+    StudyItem,
     StudyParseError,
+    StudyTruncatedError,
     build_user_prompt,
     make_study_list,
     parse_study_output,
@@ -35,9 +37,12 @@ VALID = [
 ]
 
 
-def _fake_msg(text: str, in_tok: int = 1000, out_tok: int = 400) -> MagicMock:
+def _fake_msg(
+    text: str, in_tok: int = 1000, out_tok: int = 400, stop_reason: str = "end_turn"
+) -> MagicMock:
     msg = MagicMock()
     msg.content = [MagicMock(text=text)]
+    msg.stop_reason = stop_reason
     msg.usage.input_tokens = in_tok
     msg.usage.output_tokens = out_tok
     return msg
@@ -148,3 +153,49 @@ def test_make_study_list_raises_when_retry_also_malformed() -> None:
 def test_resume_hash_is_stable_and_content_sensitive() -> None:
     assert resume_hash("abc") == resume_hash("abc")
     assert resume_hash("abc") != resume_hash("abd")
+
+
+def _make(client: MagicMock, resume: str = "r") -> list[StudyItem]:
+    return make_study_list(
+        client=client, model="m", job_title="t", company="c", description="d", resume=resume
+    ).items
+
+
+def test_empty_content_is_retried_without_an_empty_assistant_turn() -> None:
+    empty = _fake_msg("")
+    empty.content = []
+    client = MagicMock()
+    client.messages.create.side_effect = [empty, _fake_msg(json.dumps(VALID))]
+    assert len(_make(client)) == 3
+    retry = client.messages.create.call_args_list[1].kwargs["messages"]
+    assert [m["role"] for m in retry] == ["user"]
+    assert all(m["content"] for m in retry)
+
+
+def test_non_text_block_is_skipped() -> None:
+    msg = _fake_msg(json.dumps(VALID))
+    msg.content = [MagicMock(spec=["type"]), *msg.content]
+    client = MagicMock()
+    client.messages.create.return_value = msg
+    assert len(_make(client)) == 3
+    assert client.messages.create.call_count == 1
+
+
+def test_truncated_output_raises_without_a_second_paid_call() -> None:
+    client = MagicMock()
+    client.messages.create.return_value = _fake_msg('[{"requirement": "x', stop_reason="max_tokens")
+    with pytest.raises(StudyTruncatedError, match="max_tokens"):
+        _make(client)
+    assert client.messages.create.call_count == 1
+
+
+def test_have_evidence_is_checked_against_the_resume() -> None:
+    items = [
+        {"requirement": "a", "status": "have", "evidence": "Managed  PACS\nworklists"},
+        {"requirement": "b", "status": "have", "evidence": "Led a team of 40"},
+        {"requirement": "c", "status": "reframe", "evidence": "Not in resume, reworded"},
+    ]
+    client = MagicMock()
+    client.messages.create.return_value = _fake_msg(json.dumps(items))
+    result = _make(client, resume="MANAGED pacs worklists for 3 sites.")
+    assert [i.verified for i in result] == [True, False, True]

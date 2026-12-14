@@ -146,3 +146,13 @@ def test_costs_page_counts_study_spend(setup) -> None:  # type: ignore[no-untype
     assert "Study lists (2 runs)" in r.text
     # Two Haiku calls at 1000 in / 300 out tokens each: 2 * $0.0020.
     assert "$0.0040" in r.text
+
+
+def test_have_evidence_missing_from_resume_is_marked(setup) -> None:  # type: ignore[no-untyped-def]
+    tc, prof, jid, _fake = setup
+    r = tc.post(f"/p/test/job/{jid}/study")
+    assert "not found in resume" not in r.text
+
+    prof.resume_path.write_text("MRI technologist.")
+    r = tc.post(f"/p/test/job/{jid}/study")
+    assert "not found in resume" in r.text

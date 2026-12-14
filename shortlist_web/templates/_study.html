@@ -26,6 +26,7 @@
       <li>
         <strong>{{ item.requirement }}</strong>
         {% if item.evidence %}<div class="dim">{{ item.evidence }}</div>{% endif %}
+        {% if not item.verified %}<div class="small"><strong>Evidence not found in resume.</strong> Check it before relying on it.</div>{% endif %}
         {% if item.study %}<div>Read up on: {{ item.study }}</div>{% endif %}
       </li>
       {% endfor %}
