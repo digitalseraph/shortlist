@@ -44,3 +44,7 @@ def test_allowed_next_listing():
     assert "tailored" in allowed_next("new")
     assert "applied" in allowed_next("tailored")
     assert "withdrawn" in allowed_next("new")
+
+
+def test_new_to_applied_allowed_without_tailoring():
+    validate_transition("new", "applied")

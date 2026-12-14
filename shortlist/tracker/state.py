@@ -1,6 +1,6 @@
 """Job status state machine.
 
-Linear-with-branches: new → tailored → applied → screen → interview → offer
+Linear-with-branches: new → (tailored →) applied → screen → interview → offer
                                                                ↘ rejected
                       `withdrawn` reachable from any non-terminal state.
                       Terminal states (offer, rejected, withdrawn) have no
@@ -12,7 +12,8 @@ from __future__ import annotations
 from shortlist.models import JobStatus
 
 _GRAPH: dict[JobStatus, set[JobStatus]] = {
-    "new": {"tailored", "withdrawn"},
+    # Applying with the usual resume, without tailoring, is common.
+    "new": {"tailored", "applied", "withdrawn"},
     "tailored": {"applied", "withdrawn"},
     "applied": {"screen", "rejected", "withdrawn"},
     "screen": {"interview", "rejected", "withdrawn"},
