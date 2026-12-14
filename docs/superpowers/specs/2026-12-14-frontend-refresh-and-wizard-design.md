@@ -882,3 +882,12 @@ The highlighter. On the jobs list and job detail, the score of a job that fits a
 ### Quality floor
 
 Visible focus ring (2px action color with offset), prefers-reduced-motion respected, keyboard reachable everything, labels tied to inputs, live-region toasts, responsive to 390px. Take Playwright screenshots of each page at 1280px and 390px while building and critique them; remove one decoration before finishing.
+
+## Costs page additions (Phase 3, added 2026-12-14)
+
+The Costs page showed nothing because no paid call had run (all ranking so far was the free cosine mode, and no tailoring or study list had been made). An empty page reads as broken. In Phase 3:
+
+- Empty state: "No paid AI calls yet." plus a short list of what costs money (scoring jobs with AI, tailoring a resume, study lists) and what is free (finding jobs, free scoring).
+- Show whether the API key named in config (`anthropic.key_env_var`) is found in the server's environment, without ever showing the key. If missing, say which variable to set.
+- Show budget left today and this month against `budget.daily_usd` / `monthly_usd` (0 means no limit), using `shortlist/budget.py` so the numbers match enforcement.
+- Per person and per feature (scoring, tailoring, study lists), including $0 rows, so free activity is visible.
