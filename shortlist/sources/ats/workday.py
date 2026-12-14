@@ -284,11 +284,18 @@ class WorkdaySource(Source):
     def fetch(self, since: datetime | None) -> Iterator[RawJob]:
         now = datetime.now(UTC)
         seen: set[tuple[str, str]] = set()
-        for site in self._sites:
+        progress = {"progress": True}  # kept in the run log; see shortlist.store.runs
+        for n, site in enumerate(self._sites, start=1):
+            total = len(self._sites)
+            logger.info("workday: searching %s (%d of %d)", site.company, n, total, extra=progress)
+            found = 0
             try:
-                yield from self._fetch_site(site, since, now, seen)
+                for job in self._fetch_site(site, since, now, seen):
+                    found += 1
+                    yield job
             except (httpx.HTTPError, ValueError, KeyError) as e:
                 logger.warning("workday fetch failed for %s/%s: %s", site.host, site.site, e)
+            logger.info("workday: %s: %d jobs", site.company, found, extra=progress)
 
     def _fetch_site(
         self,

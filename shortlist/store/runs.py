@@ -132,16 +132,19 @@ def _close_stale_and_prune(db_path: Path, kind: str, current: int) -> None:
 
 
 class _ThreadWarnings(logging.Handler):
-    """Store WARNING+ records raised on one thread into one run."""
+    """Store one thread's WARNING+ records, and INFO records marked as progress
+    (`logger.info(..., extra={"progress": True})`), into one run."""
 
     def __init__(self, db_path: Path, run_id: int) -> None:
-        super().__init__(level=logging.WARNING)
+        super().__init__(level=logging.INFO)
         self._db_path = db_path
         self._run_id = run_id
         self._thread = threading.get_ident()
 
     def emit(self, record: logging.LogRecord) -> None:
         if record.thread != self._thread:
+            return
+        if record.levelno < logging.WARNING and not getattr(record, "progress", False):
             return
         try:
             log(self._db_path, self._run_id, record.getMessage(), record.levelname.lower())
@@ -168,6 +171,9 @@ def recorded_run(db_path: Path, kind: str) -> Generator[Recorder]:
     recorder = Recorder(db_path, run_id)
     handler = _ThreadWarnings(db_path, run_id)
     shortlist_logger = logging.getLogger("shortlist")
+    if shortlist_logger.getEffectiveLevel() > logging.INFO:
+        # Let progress INFO records reach the handler; nothing prints them.
+        shortlist_logger.setLevel(logging.INFO)
     shortlist_logger.addHandler(handler)
     try:
         yield recorder

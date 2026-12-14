@@ -212,3 +212,17 @@ def test_failed_search_skips_only_that_query() -> None:
 
     assert search.call_count == 5
     assert [j.external_id for j in out] == ["wellstar:JR-63692"]
+
+
+@respx.mock
+def test_logs_progress_per_site(caplog: pytest.LogCaptureFixture) -> None:
+    _mock_wellstar()
+    src = WorkdaySource(["Wellstar Health | " + WELLSTAR], ["epic"], delay_s=0)
+    with caplog.at_level(logging.INFO, logger="shortlist.sources.ats.workday"):
+        list(src.fetch(since=None))
+
+    progress = [r.getMessage() for r in caplog.records if getattr(r, "progress", False)]
+    assert progress == [
+        "workday: searching Wellstar Health (1 of 1)",
+        "workday: Wellstar Health: 3 jobs",
+    ]

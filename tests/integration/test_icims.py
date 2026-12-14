@@ -97,3 +97,19 @@ def test_requests_are_spaced_by_delay(monkeypatch: pytest.MonkeyPatch) -> None:
     # Three requests (search + two jobs): no wait before the first, ~5s before each other.
     assert len(sleeps) == 2
     assert all(4.0 < s <= 5.0 for s in sleeps)
+
+
+@respx.mock
+def test_logs_progress_per_portal(caplog: pytest.LogCaptureFixture) -> None:
+    import logging
+
+    _mock_northside()
+    src = IcimsSource(["Northside Hospital | careers-northside.icims.com"], ["PACS"], delay_s=0)
+    with caplog.at_level(logging.INFO, logger="shortlist.sources.ats.icims"):
+        list(src.fetch(since=None))
+
+    progress = [r.getMessage() for r in caplog.records if getattr(r, "progress", False)]
+    assert progress == [
+        "icims: searching Northside Hospital (1 of 1)",
+        "icims: Northside Hospital: 2 jobs",
+    ]

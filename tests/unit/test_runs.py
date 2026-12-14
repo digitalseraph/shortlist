@@ -54,6 +54,18 @@ def test_warnings_from_this_thread_are_captured(db: Path) -> None:
     assert (line.level, line.message) == ("warning", "linkedin: load failed: 429")
 
 
+def test_progress_info_lines_are_captured(db: Path) -> None:
+    """Sources mark INFO lines as progress so long searches show signs of life."""
+    src_log = logging.getLogger("shortlist.sources.ats.workday")
+    with runs.recorded_run(db, "fetch"):
+        src_log.info("workday: searching Wellstar (1 of 2)", extra={"progress": True})
+        src_log.info("workday: detail call")  # plain INFO: not kept
+
+    [run] = runs.list_runs(db)
+    [line] = runs.lines(db, run.id)
+    assert (line.level, line.message) == ("info", "workday: searching Wellstar (1 of 2)")
+
+
 def test_warnings_from_other_threads_are_not_captured(db: Path) -> None:
     """Two people's runs can overlap in the web server; each keeps only its own."""
     other = threading.Thread(

@@ -343,12 +343,16 @@ class IcimsSource(Source):
 
     def fetch(self, since: datetime | None) -> Iterator[RawJob]:  # noqa: ARG002
         seen: set[str] = set()
-        for line in self._portals:
+        progress = {"progress": True}  # kept in the run log; see shortlist.store.runs
+        total = len(self._portals)
+        for n, line in enumerate(self._portals, start=1):
             try:
                 portal = parse_portal(line)
             except ValueError as e:
                 logger.warning("icims: skipping portal: %s", e)
                 continue
+            logger.info("icims: searching %s (%d of %d)", portal.company, n, total, extra=progress)
+            found = 0
             for query in self._queries:
                 # Keep the pages read before a failure; their jobs are still good.
                 hits: list[SearchHit] = []
@@ -366,4 +370,6 @@ class IcimsSource(Source):
                     except (httpx.HTTPError, ValueError) as e:
                         logger.warning("icims: job %s failed: %s", hit.url, e)
                         continue
+                    found += 1
                     yield job
+            logger.info("icims: %s: %d jobs", portal.company, found, extra=progress)
