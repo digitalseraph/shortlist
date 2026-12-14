@@ -31,7 +31,8 @@ _RULES: tuple[tuple[Flag, re.Pattern[str]], ...] = (
     (
         Flag("on_call", "On-call or 24/7", "caution"),
         _rx(
-            r"""\b on[- ]call \b | \b 24\s*/\s*7 \b | \b 24\s*x\s*7 \b
+            # Not "no on-call required".
+            r"""(?<! \bno \s) (?<! \bnot \s) \b on[- ]call \b | \b 24\s*/\s*7 \b | \b 24\s*x\s*7 \b
             | \b around[- ]the[- ]clock \b"""
         ),
     ),
@@ -58,7 +59,10 @@ _RULES: tuple[tuple[Flag, re.Pattern[str]], ...] = (
             | \b weekends \s+ and \s+ holidays \b"""
         ),
     ),
-    (Flag("hybrid", "Hybrid", "info"), _rx(r"\b hybrid \b")),
+    (
+        Flag("hybrid", "Hybrid", "info"),
+        _rx(r"\b hybrid \b (?! \s+ (?:cloud|infrastructure|architecture) \b)"),
+    ),
     (
         Flag("onsite_only", "Onsite only", "caution"),
         _rx(
@@ -66,15 +70,17 @@ _RULES: tuple[tuple[Flag, re.Pattern[str]], ...] = (
             | \b 100\s*% \s+ (?:on-?\s?site | in[- ]office | in[- ]person) \b
             | \b fully \s+ on-?\s?site \b
             | \b not \s+ (?:a \s+)? remote \b
-            | \b no \s+ remote \b"""
+            | \b no \s+ remote \b (?! \s+ (?:work \s+)? restrictions? \b)"""
         ),
     ),
 )
 
-# "25% travel", "travel up to 25% of the time", "Travel: 25%".
+# "25% travel", "travel up to 25% of the time", "Travel: 25%". The percent
+# sits right by the word travel, so "travel to office, bonus 10%" is no match.
 _TRAVEL_PCT = _rx(
-    r"""(\d{1,3}) \s*% \s* (?:of \s+ (?:the \s+)? time \s+)? travel
-    | \b travel \b [^.\n%]{0,40}? (\d{1,3}) \s*%"""
+    r"""(?<![\d.]) (\d{1,3}) \s*% \s* (?:of \s+ (?:the \s+)? time \s+)? travel
+    | \b travel \s* (?:(?:is|required|requirements?) \s*)? :? \s*
+        (?:(?:up \s+ to | approximately | about | around) \s+)? (\d{1,3}) \s*%"""
 )
 _TRAVEL = _rx(
     r"""\b travel \s+ (?:is \s+)? required \b
@@ -83,14 +89,22 @@ _TRAVEL = _rx(
     | \b must \s+ (?:be \s+ able \s+ to \s+)? travel \b"""
 )
 _NO_TRAVEL = _rx(r"\b no \s+ travel \b")
+# Full stops that end a sentence, not the one in "2.5%".
+_SENTENCE_END = re.compile(r"(?<!\d)\.|\.(?!\d)|[!?;\n]")
 
 
 def _travel(text: str) -> Flag | None:
-    if m := _TRAVEL_PCT.search(text):
-        return Flag("travel", f"Travel {m.group(1) or m.group(2)}%", "caution")
-    if _TRAVEL.search(text) and not _NO_TRAVEL.search(text):
-        return Flag("travel", "Travel", "caution")
-    return None
+    """A travel flag, with its percent when one is given. "No travel" or "0%"
+    rules out travel only in its own sentence."""
+    mentioned = False
+    for sentence in _SENTENCE_END.split(text):
+        pcts = [int(a or b) for a, b in _TRAVEL_PCT.findall(sentence)]
+        if _NO_TRAVEL.search(sentence) or 0 in pcts:
+            continue
+        if pcts:
+            return Flag("travel", f"Travel {pcts[0]}%", "caution")
+        mentioned = mentioned or bool(_TRAVEL.search(sentence))
+    return Flag("travel", "Travel", "caution") if mentioned else None
 
 
 def job_flags(job: Job) -> list[Flag]:
