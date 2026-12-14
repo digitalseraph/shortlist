@@ -10,7 +10,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from shortlist.config import Prefs
 from shortlist.models import JobStatus
+from shortlist.ranker.hard_filter import passes
 from shortlist.store import db as store_db
 
 
@@ -67,6 +69,8 @@ class JobRow:
     comp_max: int | None = None
     posted_at: datetime | None = None
     remote: bool = False
+    # False when the job fails the person's hard filter (title, location, pay...).
+    fits: bool = True
 
     @property
     def score_display(self) -> str:
@@ -92,7 +96,10 @@ def list_job_rows(
     min_score: int | None = None,
     max_age_days: int | None = None,
     limit: int | None = None,
+    prefs: Prefs | None = None,
 ) -> list[JobRow]:
+    """With `prefs`, each row's `fits` comes from the live hard filter, so a
+    prefs change shows at once and unranked jobs are judged too."""
     jobs = store_db.list_jobs(
         db_path,
         status=status,
@@ -113,6 +120,7 @@ def list_job_rows(
             comp_max=j.comp_max,
             posted_at=j.posted_at,
             remote=bool(j.remote),
+            fits=prefs is None or passes(j, prefs),
         )
         for j in jobs
     ]

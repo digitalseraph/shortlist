@@ -124,6 +124,8 @@ class Prefs(BaseModel):
     comp_floor_usd: int = Field(ge=0)
     exclude_keywords: list[str]
     seniority: list[str]
+    # Substrings of a job's location that always fail it, even from a local employer.
+    exclude_locations: list[str] = Field(default_factory=list)
     greenhouse_companies: list[str] = Field(default_factory=list)
     lever_companies: list[str] = Field(default_factory=list)
     ashby_companies: list[str] = Field(default_factory=list)
@@ -172,6 +174,7 @@ class Prefs(BaseModel):
         "titles",
         "locations",
         "exclude_keywords",
+        "exclude_locations",
         "seniority",
         "greenhouse_companies",
         "lever_companies",

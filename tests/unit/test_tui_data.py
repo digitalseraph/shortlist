@@ -68,3 +68,28 @@ def test_jobrow_score_display_handles_none(db_path):
     rows = list_job_rows(db_path)
     assert rows[0].score is None
     assert rows[0].score_display == "—"
+
+
+def test_list_job_rows_marks_rows_that_fail_the_prefs(db_path):
+    from shortlist.config import Prefs
+
+    migrate(db_path)
+    fit = _seed(db_path, "a", "PACS Administrator")
+    _seed(db_path, "b", "Registered Nurse")
+    prefs = Prefs(
+        titles=["PACS"],
+        locations=["Remote"],
+        remote_ok=True,
+        comp_floor_usd=0,
+        exclude_keywords=[],
+        seniority=[],
+    )
+    rows = list_job_rows(db_path, prefs=prefs)
+    assert {r.id: r.fits for r in rows}[fit] is True
+    assert sorted(r.fits for r in rows) == [False, True]
+
+
+def test_list_job_rows_without_prefs_counts_everything_as_fitting(db_path):
+    migrate(db_path)
+    _seed(db_path, "a", "Registered Nurse")
+    assert list_job_rows(db_path)[0].fits is True

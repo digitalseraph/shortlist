@@ -62,6 +62,7 @@
       {{ location_field(prefs_values, prefs_errors, "search_locations", "Search in", "Where the job sites are searched. Pick a suggestion, or Remote.") }}
       {{ checkbox(prefs_values, "remote_ok", "Remote jobs are OK") }}
       {{ location_field(prefs_values, prefs_errors, "locations", "Keep jobs located in", "Matched as part of a job's location, so GA or a town name both work.") }}
+      {{ lines_field(prefs_values, prefs_errors, "exclude_locations", "Never keep jobs located in", "Beats everything above, including a local employer. One per line.") }}
     </fieldset>
     <p class="small">Companies, searches, feeds and which sources run are on the
       <a href="/p/{{ active.slug }}/sources">Sources</a> page.</p>

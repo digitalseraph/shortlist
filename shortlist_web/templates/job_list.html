@@ -11,7 +11,7 @@
     hx-trigger="keyup changed delay:300ms"
     hx-target="#job-tbody"
     hx-swap="innerHTML"
-    hx-include="[name='min_score'],[name='max_age_days'],[name='remote_only'],[name='sort'],[name='dir']"
+    hx-include="[name='min_score'],[name='max_age_days'],[name='remote_only'],[name='show_unfit'],[name='sort'],[name='dir']"
     hx-push-url="true"
   >
   <label>
@@ -25,7 +25,7 @@
       hx-trigger="change"
       hx-target="#job-tbody"
       hx-swap="innerHTML"
-      hx-include="[name='q'],[name='max_age_days'],[name='remote_only'],[name='sort'],[name='dir']"
+      hx-include="[name='q'],[name='max_age_days'],[name='remote_only'],[name='show_unfit'],[name='sort'],[name='dir']"
       hx-push-url="true"
     >
   </label>
@@ -39,10 +39,25 @@
       hx-trigger="change"
       hx-target="#job-tbody"
       hx-swap="innerHTML"
-      hx-include="[name='q'],[name='min_score'],[name='max_age_days'],[name='sort'],[name='dir']"
+      hx-include="[name='q'],[name='min_score'],[name='max_age_days'],[name='show_unfit'],[name='sort'],[name='dir']"
       hx-push-url="true"
     >
     remote only
+  </label>
+  <label title="Jobs that miss this person's titles, location or pay floor">
+    <input
+      type="checkbox"
+      name="show_unfit"
+      value="true"
+      {% if show_unfit %}checked{% endif %}
+      hx-get="/p/{{ active.slug }}/"
+      hx-trigger="change"
+      hx-target="#job-tbody"
+      hx-swap="innerHTML"
+      hx-include="[name='q'],[name='min_score'],[name='max_age_days'],[name='remote_only'],[name='sort'],[name='dir']"
+      hx-push-url="true"
+    >
+    show {{ unfit_count }} that don't fit
   </label>
   <button
     hx-post="/p/{{ active.slug }}/rank/selected"
@@ -58,7 +73,7 @@
       hx-trigger="change"
       hx-target="#job-tbody"
       hx-swap="innerHTML"
-      hx-include="[name='q'],[name='min_score'],[name='remote_only'],[name='sort'],[name='dir']"
+      hx-include="[name='q'],[name='min_score'],[name='remote_only'],[name='show_unfit'],[name='sort'],[name='dir']"
       hx-push-url="true"
     >
       {% for choice in max_age_choices %}

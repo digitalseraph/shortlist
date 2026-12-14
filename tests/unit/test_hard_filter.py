@@ -104,3 +104,13 @@ def test_random_excluded_keyword_filters(kw: str):
     prefs = _prefs(exclude_keywords=[kw])
     job = _job(description_md=f"This role uses {kw} extensively.")
     assert passes(job, prefs) is False
+
+
+def test_exclude_locations_beats_the_local_employer_tag():
+    from shortlist.models import LOCAL_EMPLOYER_TAG
+
+    prefs = _prefs(exclude_locations=["Augusta", "MCG Health"])
+    near = _job(remote=False, location=f"Kennestone Hospital {LOCAL_EMPLOYER_TAG}")
+    far = _job(remote=False, location=f"Wellstar MCG Health {LOCAL_EMPLOYER_TAG}")
+    assert passes(near, prefs) is True
+    assert passes(far, prefs) is False

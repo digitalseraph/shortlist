@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import yaml
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from starlette.responses import Response
 
+from shortlist.config import Prefs, load_prefs
 from shortlist.profiles import Profile
 from shortlist.store import db as store_db
 from shortlist.tracker.state import InvalidStatusTransitionError, allowed_next
@@ -31,24 +32,35 @@ def _load_tailor_dir(db_path: Path, job_id: int) -> Path | None:
     return Path(row[0])
 
 
+# A key returning None means "no value" (unranked, no posted date): those
+# rows go last in either direction.
 _SORT_KEYS: dict[str, Callable[[JobRow], Any]] = {
-    "score": lambda r: (r.score is None, r.score or 0),
+    "score": lambda r: r.score,
     "company": lambda r: r.company.lower(),
     "title": lambda r: r.title.lower(),
     "location": lambda r: (r.location or "").lower(),
     "comp": lambda r: r.comp_max or r.comp_min or 0,
     "status": lambda r: r.status,
-    "posted": lambda r: (r.posted_at is None, r.posted_at or datetime.min.replace(tzinfo=UTC)),
+    "posted": lambda r: r.posted_at,
 }
 
 
 def _sort_rows(rows: list[JobRow], sort: str, direction: str) -> list[JobRow]:
     key_fn = _SORT_KEYS.get(sort, _SORT_KEYS["score"])
-    reverse = direction == "desc"
-    return sorted(rows, key=key_fn, reverse=reverse)
+    have = [r for r in rows if key_fn(r) is not None]
+    missing = [r for r in rows if key_fn(r) is None]
+    return sorted(have, key=key_fn, reverse=direction == "desc") + missing
 
 
 _MAX_AGE_CHOICES = (7, 30, 90, 365, 0)  # 0 = "all"
+
+
+def _prefs_or_none(profile: Profile) -> Prefs | None:
+    """The person's prefs, or None (show everything) if prefs.yaml won't load."""
+    try:
+        return load_prefs(profile.prefs_path)
+    except (OSError, ValueError, yaml.YAMLError):  # ValidationError is a ValueError
+        return None
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -59,6 +71,7 @@ def job_list(
     min_score: int = 0,
     max_age_days: int = 365,
     remote_only: bool = False,
+    show_unfit: bool = False,
     sort: str = "score",
     dir: str = "desc",  # noqa: A002 — matches HTMX query name
 ) -> HTMLResponse:
@@ -72,12 +85,18 @@ def job_list(
         profile.db_path,
         min_score=min_score if min_score else None,
         max_age_days=max_age_days if max_age_days else None,
+        prefs=_prefs_or_none(profile),
     )
     if q:
         ql = q.lower()
         rows = [r for r in rows if ql in r.company.lower() or ql in r.title.lower()]
     if remote_only:
         rows = [r for r in rows if r.remote]
+    # Jobs that fail the person's prefs stay stored (a prefs change can
+    # bring them back) but are hidden unless asked for.
+    unfit_count = sum(not r.fits for r in rows)
+    if not show_unfit:
+        rows = [r for r in rows if r.fits]
     rows = _sort_rows(rows, sort, dir)
     ctx = page_context(
         request,
@@ -88,6 +107,8 @@ def job_list(
         max_age_days=max_age_days,
         max_age_choices=_MAX_AGE_CHOICES,
         remote_only=remote_only,
+        show_unfit=show_unfit,
+        unfit_count=unfit_count,
         sort=sort,
         dir=dir,
     )

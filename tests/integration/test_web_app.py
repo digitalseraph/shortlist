@@ -78,7 +78,7 @@ def test_search_filter(client: tuple[TestClient, Profile]) -> None:
     tc, prof = client
     _seed(prof.db_path, "a", "Senior Backend Engineer")
     _seed(prof.db_path, "b", "Frontend Engineer")
-    r = tc.get(f"{PREFIX}/?q=frontend")
+    r = tc.get(f"{PREFIX}/?q=frontend&show_unfit=true")
     assert "Frontend" in r.text
     assert "Backend" not in r.text
 

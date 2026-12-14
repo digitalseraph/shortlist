@@ -42,6 +42,10 @@ def passes(job: Job, prefs: Prefs) -> bool:
     if prefs.seniority and not _ci_any(prefs.seniority, title):
         return False
 
+    # Beats the local-employer tag: Wellstar is local, its Augusta hospitals aren't.
+    if job.location and _ci_any(prefs.exclude_locations, job.location):
+        return False
+
     location_ok = (job.remote and prefs.remote_ok) or (
         job.location is not None
         and (_ci_any(prefs.locations, job.location) or LOCAL_EMPLOYER_TAG in job.location)
