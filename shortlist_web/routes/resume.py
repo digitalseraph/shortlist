@@ -82,10 +82,25 @@ def _name_or_404(name: str) -> str:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
-def _error(request: Request, profile: Profile, exc: ResumeError) -> HTMLResponse:
-    """Re-show the active resume with the problem, writing nothing."""
-    name = profile.active_resume
-    return _render(request, profile, name, _saved_text(profile, name), error=str(exc), code=400)
+def _error(
+    request: Request,
+    profile: Profile,
+    exc: ResumeError,
+    name: str | None = None,
+    text: str | None = None,
+) -> HTMLResponse:
+    """Re-show resume `name` with the problem, writing nothing.
+
+    `text` keeps the editor's unsaved text. An invalid `name` falls back to
+    the active resume, since it can't be shown.
+    """
+    try:
+        name = resumes.validate_name(name or profile.active_resume)
+    except ResumeError:
+        name = profile.active_resume
+    if text is None:
+        text = _saved_text(profile, name)
+    return _render(request, profile, name, text, error=str(exc), code=400)
 
 
 @router.get("/resume", response_class=HTMLResponse)
@@ -113,7 +128,7 @@ def upload_resume(
         if resumes.path_for(profile, name).exists() and new_name.strip():
             raise ResumeError(f"a resume named {name!r} already exists")
     except ResumeError as exc:
-        return _error(request, profile, exc)
+        return _error(request, profile, exc, resume)
     # Read at most one byte past the cap: extract_text's own size check is
     # its first line, before any parsing, so a too-large read already
     # triggers the same rejection without ever buffering the whole upload.
@@ -172,7 +187,7 @@ def save_resume(
     try:
         resumes.save(profile, name, text)
     except ResumeError as exc:
-        return _error(request, profile, exc)
+        return _error(request, profile, exc, name, text)
     note = (
         "Saved. The next rank will re-embed."
         if name == profile.active_resume
@@ -187,13 +202,14 @@ def copy_resume(
     profile: Profile = Depends(profile_dep),
     text: str = Form(...),
     new_name: str = Form(""),
+    resume: str | None = Form(None),
 ) -> HTMLResponse:
     """Save the editor's text under a new name, leaving the original as it was."""
     name = new_name.strip()
     try:
         resumes.save(profile, name, text, new=True)
     except ResumeError as exc:
-        return _error(request, profile, exc)
+        return _error(request, profile, exc, resume, text)
     return _render(request, profile, name, text, note=f"Saved as {name}.")
 
 
@@ -226,6 +242,6 @@ def delete_resume(
             raise ResumeError(f"type {resume} exactly to confirm")
         resumes.delete(profile, resume)
     except ResumeError as exc:
-        return _error(request, profile, exc)
+        return _error(request, profile, exc, resume)
     name = profile.active_resume
     return _render(request, profile, name, _saved_text(profile, name), note=f"Deleted {resume}.")

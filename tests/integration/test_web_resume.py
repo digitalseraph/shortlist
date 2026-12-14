@@ -335,3 +335,21 @@ def test_page_count_is_for_the_resume_being_viewed(
     monkeypatch.setattr("shortlist_web.routes.resume.pdf_page_count", lambda path: 2)
     assert "Last PDF export: 2 pages" not in client.get("/p/david/resume?resume=v2").text
     assert "Last PDF export: 2 pages" in client.get("/p/david/resume?resume=main").text
+
+
+def test_failed_copy_stays_on_the_edited_resume_and_keeps_the_text(client: TestClient) -> None:
+    _two_resumes()
+    r = client.post(
+        "/p/david/resume/copy",
+        data={"text": "# Unsaved edits", "resume": "v2", "new_name": "main"},
+    )
+    assert r.status_code == 400
+    assert 'name="resume" value="v2"' in r.text
+    assert "# Unsaved edits" in r.text
+
+
+def test_failed_save_keeps_the_submitted_text(client: TestClient) -> None:
+    _two_resumes()
+    r = client.post("/p/david/resume", data={"text": "# Unsaved edits", "resume": "../evil"})
+    assert r.status_code == 400
+    assert "# Unsaved edits" in r.text
