@@ -178,7 +178,8 @@ def test_saved_note_cannot_be_set_from_a_link(with_logins: TestClient) -> None:
     assert "Call this number" not in page
 
 
-def test_first_login_must_be_made_on_this_computer(tmp_path: Path) -> None:
+def test_first_login_must_be_made_on_this_computer(app_client: TestClient) -> None:
+    # app_client points the config and data dirs at a temp folder.
     remote = TestClient(create_app(), client=("192.168.1.20", 50000))
     r = remote.post("/logins", data={"username": "eve", "password": PASSWORD})
     assert r.status_code == 403
@@ -212,3 +213,16 @@ def test_a_person_visiting_does_not_move_the_admins_last_profile(
     _sign_in(with_logins, "kat")
     with_logins.get("/p/katherine/")
     assert state.get_last_profile() == "david"
+
+
+def test_a_full_failure_table_keeps_recent_counts(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(auth, "_failures", defaultdict(deque))
+    monkeypatch.setattr(auth, "_MAX_TRACKED", 4)
+    now = time.time()
+    for _ in range(auth.MAX_FAILURES):
+        auth.record_failure("10.0.0.1", "david", now=now)
+    # Old failures from elsewhere fill the table past its limit.
+    for i in range(5):
+        auth.record_failure(f"10.0.1.{i}", "x", now=now - auth.FAILURE_WINDOW_S - 1)
+    auth.record_failure("10.0.2.1", "y", now=now)
+    assert auth.throttled("10.0.0.1", "david", now=now)

@@ -86,7 +86,10 @@ def test_loopback_origin_must_still_match_the_host(client: TestClient) -> None:
     assert _purge(client, host="localhost:8765", origin="http://127.0.0.1:3000") == 403
 
 
-def test_a_lan_host_is_allowed_through_the_env_var(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_lan_host_is_allowed_through_the_env_var(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # `client` sets up a test David profile in temp folders.
     monkeypatch.setenv("SHORTLIST_ALLOWED_HOSTS", "testserver, nas.local ,192.168.1.20")
     lan = TestClient(create_app())
     for host in ("nas.local:8765", "192.168.1.20:8765"):
@@ -94,14 +97,20 @@ def test_a_lan_host_is_allowed_through_the_env_var(monkeypatch: pytest.MonkeyPat
     assert lan.get("/p/david/", headers={"host": "other.local:8765"}).status_code == 400
 
 
-def test_without_the_env_var_only_loopback_is_trusted(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_without_the_env_var_only_loopback_is_trusted(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # `client` sets up a test David profile in temp folders.
     monkeypatch.delenv("SHORTLIST_ALLOWED_HOSTS")
     strict = TestClient(create_app())
     assert strict.get("/p/david/").status_code == 400  # Host: testserver
     assert strict.get("/p/david/", headers={"host": "localhost:8765"}).status_code == 200
 
 
-def test_web_command_trusts_the_host_it_binds_to(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_web_command_trusts_the_host_it_binds_to(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # `client` sets up a test David profile in temp folders.
     monkeypatch.delenv("SHORTLIST_ALLOWED_HOSTS")
     app = create_app(extra_hosts=["nas.local"])
     r = TestClient(app).get("/p/david/", headers={"host": "nas.local:8765"})

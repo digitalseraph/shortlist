@@ -126,11 +126,28 @@ def throttled(address: str, username: str, now: float | None = None) -> bool:
     return _recent(pair, now) >= MAX_FAILURES or _recent(addr, now) >= MAX_FAILURES_PER_ADDRESS
 
 
-def record_failure(address: str, username: str, now: float | None = None) -> None:
+def _prune(now: float) -> None:
+    """Keep memory bounded without wiping counts that still matter.
+
+    Expired entries go first; if that isn't enough, the least recently
+    failed ones, never a blanket reset an attacker could trigger on purpose.
+    """
+    for key in [
+        k for k, times in _failures.items() if not times or times[-1] < now - FAILURE_WINDOW_S
+    ]:
+        del _failures[key]
     if len(_failures) > _MAX_TRACKED:
-        _failures.clear()
+        by_age = sorted(_failures, key=lambda k: _failures[k][-1])
+        for key in by_age[: len(_failures) - _MAX_TRACKED]:
+            del _failures[key]
+
+
+def record_failure(address: str, username: str, now: float | None = None) -> None:
+    now = now or time.time()
+    if len(_failures) > _MAX_TRACKED:
+        _prune(now)
     for key in _keys(address, username):
-        _failures[key].append(now or time.time())
+        _failures[key].append(now)
 
 
 def clear_failures(address: str, username: str) -> None:
