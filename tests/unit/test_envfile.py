@@ -76,6 +76,23 @@ def test_ignores_variables_that_are_not_shortlists(
     assert os.environ["ANTHROPIC_API_KEY"] == "sk-test"
 
 
+def test_allowed_hosts_only_from_the_config_dir_env(
+    dirs: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A project .env must not widen the web server's trusted hosts."""
+    project, config = dirs
+    monkeypatch.setenv("SHORTLIST_ALLOWED_HOSTS", "")
+    monkeypatch.delenv("SHORTLIST_ALLOWED_HOSTS")
+    (project / ".env").write_text("SHORTLIST_ALLOWED_HOSTS=evil.example\n")
+
+    load_env_files()
+    assert "SHORTLIST_ALLOWED_HOSTS" not in os.environ
+
+    (config / ".env").write_text("SHORTLIST_ALLOWED_HOSTS=nas.local\n")
+    load_env_files()
+    assert os.environ["SHORTLIST_ALLOWED_HOSTS"] == "nas.local"
+
+
 def test_cli_skips_dotenv_when_disabled(dirs: tuple[Path, Path]) -> None:
     from typer.testing import CliRunner
 
