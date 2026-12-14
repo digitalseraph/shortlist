@@ -19,6 +19,7 @@ from datetime import datetime
 from typing import Any, ClassVar
 
 import httpx
+from pydantic import HttpUrl
 from tenacity import (
     before_sleep_log,
     retry,
@@ -41,6 +42,14 @@ def _strip_html(s: str) -> str:
     return _TAG_RE.sub("", html.unescape(s)).strip()
 
 
+def _public_url(job: dict[str, Any]) -> HttpUrl:
+    """The posting's public page. The list endpoint has no applyUrl, only the detail one."""
+    if url := job.get("applyUrl") or job.get("postingUrl"):
+        return HttpUrl(str(url))
+    identifier = (job.get("company") or {}).get("identifier", "")
+    return HttpUrl(f"https://jobs.smartrecruiters.com/{identifier}/{job['id']}")
+
+
 def _normalize(job: dict[str, Any], *, company: str) -> RawJob:
     loc = job.get("location") or {}
     location = loc.get("fullLocation") or loc.get("city") or ""
@@ -57,7 +66,7 @@ def _normalize(job: dict[str, Any], *, company: str) -> RawJob:
         external_id=str(job["id"]),
         company=company,
         title=job["name"],
-        url=job["applyUrl"],
+        url=_public_url(job),
         posted_at=datetime.fromisoformat(job["releasedDate"].replace("Z", "+00:00")),
         location=location or None,
         remote=bool(loc.get("remote")),

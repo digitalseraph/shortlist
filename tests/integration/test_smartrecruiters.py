@@ -106,3 +106,17 @@ def test_source_namespaces_external_id():
     src = SmartRecruitersSource(companies={"Acme": "Acme Corp"})
     out = list(src.fetch(since=None))
     assert out[0].external_id == "Acme:sr_001"
+
+
+def test_normalize_list_posting_without_apply_url():
+    """The real list endpoint has no applyUrl (2026-12-14): build the public job page URL."""
+    job = {
+        "id": "744000166269396",
+        "name": "PACS Analyst",
+        "company": {"identifier": "Intelerad", "name": "Intelerad"},
+        "releasedDate": "2026-12-10T09:00:00.000Z",
+        "location": {"city": "Atlanta", "remote": False},
+        "ref": "https://api.smartrecruiters.com/v1/companies/intelerad/postings/744000166269396",
+    }
+    raw = _normalize(job, company="Intelerad")
+    assert str(raw.url) == "https://jobs.smartrecruiters.com/Intelerad/744000166269396"
