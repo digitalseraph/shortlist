@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -154,6 +155,48 @@ def test_pages_do_not_name_the_ai_vendor(
     # Config values like ANTHROPIC_API_KEY may appear; the vendor's names may not.
     assert "Claude" not in page
     assert "Anthropic" not in page
+
+
+def _nav_count(page: str, href: str) -> str | None:
+    """The count badge on the sidebar link to `href`, or None when it has none."""
+    link = re.search(rf'<a href="{re.escape(href)}"[^>]*>(.*?)</a>', page, re.S)
+    assert link is not None
+    count = re.search(r'<span class="nav-count">(\d+)', link.group(1))
+    return count.group(1) if count else None
+
+
+def test_sidebar_counts_jobs_that_fit_and_open_applications(
+    client: TestClient, prof: profiles.Profile
+) -> None:
+    fits = _job(prof, "1", "PACS Administrator", 88)
+    _job(prof, "2", "PACS Analyst", None)
+    rejected = _job(prof, "3", "PACS Lead", 70)
+    _job(prof, "4", "Registered Nurse", 95)  # doesn't fit the titles
+    store_db.transition_status(prof.db_path, fits, "applied")
+    store_db.transition_status(prof.db_path, fits, "screen")
+    store_db.transition_status(prof.db_path, fits, "interview")
+    store_db.transition_status(prof.db_path, rejected, "applied")
+    store_db.transition_status(prof.db_path, rejected, "rejected")
+
+    page = client.get("/p/sam/resume").text
+    assert _nav_count(page, "/p/sam/") == "3"
+    # Interview counts as in play; rejected doesn't.
+    assert _nav_count(page, "/p/sam/applications") == "1"
+
+
+def test_sidebar_hides_zero_counts(client: TestClient) -> None:
+    page = client.get("/p/sam/").text
+    assert _nav_count(page, "/p/sam/") is None
+    assert _nav_count(page, "/p/sam/applications") is None
+
+
+def test_people_page_keeps_the_sidebar_with_people_current(
+    client: TestClient, prof: profiles.Profile
+) -> None:
+    page = client.get("/profiles").text
+    assert '<a href="/profiles" aria-current="page">' in page
+    assert page.count('aria-current="page"') == 1
+    assert 'id="person-switcher"' in page
 
 
 def test_stylesheet_link_carries_the_file_version(client: TestClient) -> None:

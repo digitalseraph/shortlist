@@ -12,7 +12,7 @@ from pydantic import ValidationError
 from starlette.responses import Response
 
 from shortlist import places, profiles, state
-from shortlist_web.routes._shared import get_env
+from shortlist_web.routes._shared import get_env, page_context
 
 router = APIRouter()
 
@@ -35,6 +35,19 @@ def slugify(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", plain.lower()).strip("-")[:32].rstrip("-")
 
 
+def _shell(request: Request) -> dict[str, object]:
+    """The app shell for the People pages, when someone is active.
+
+    With nobody to show (first run, or several people and none picked yet),
+    the pages render without the sidebar.
+    """
+    try:
+        active = profiles.resolve()
+    except profiles.ProfileError:
+        return {"request": request}
+    return page_context(request, active, section="people")
+
+
 def _new_form(
     request: Request,
     form: NewPerson | None = None,
@@ -45,7 +58,7 @@ def _new_form(
         get_env(request)
         .get_template("profiles_new.html")
         .render(
-            request=request,
+            **_shell(request),
             errors=errors or {},
             has_people=bool(profiles.list_profiles()),
             **asdict(form or NewPerson()),
@@ -58,7 +71,7 @@ def _people(request: Request, *, error: str = "", code: int = 200) -> HTMLRespon
     html = (
         get_env(request)
         .get_template("profiles_list.html")
-        .render(request=request, profiles=profiles.list_profiles(), error=error)
+        .render(**_shell(request), profiles=profiles.list_profiles(), error=error)
     )
     return HTMLResponse(html, status_code=code)
 
