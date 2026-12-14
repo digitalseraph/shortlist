@@ -23,6 +23,16 @@ from shortlist.title_suggestions import normalize_title, suggest_titles
         ("  Radiology   IT Analyst  ", "Radiology IT Analyst"),
         ("Clinical Applications Analyst (12345) - Night", "Clinical Applications Analyst"),
         ("Sr.", ""),
+        ("Systems Analyst Level 2", "Systems Analyst"),
+        ("Senior Systems Analyst - Level III", "Systems Analyst"),
+        # Level-like words inside the title are real content.
+        ("Tier 3 Support Engineer", "Tier 3 Support Engineer"),
+        ("Level 3 Support Analyst", "Level 3 Support Analyst"),
+        ("Level Up Engineer", "Level Up Engineer"),
+        ("Windows 10 Administrator", "Windows 10 Administrator"),
+        ("Tier I Support Analyst", "Tier I Support Analyst"),
+        ("Analyst V Team Lead", "Analyst V Team Lead"),
+        ("Engineer \u2013 Night Shift", "Engineer"),
     ],
 )
 def test_normalize_title(raw: str, expected: str) -> None:
@@ -88,3 +98,12 @@ def test_skips_titles_already_matched_and_dedupes_case_insensitively() -> None:
 def test_results_are_sorted() -> None:
     jobs = [_job(1, "Zeta Analyst", status="offer"), _job(2, "Alpha Analyst", status="applied")]
     assert suggest_titles(jobs, _prefs()) == ["Alpha Analyst", "Zeta Analyst"]
+
+
+def test_drops_titles_that_end_up_as_one_generic_word() -> None:
+    jobs = [
+        _job(1, "Senior Engineer", status="applied"),
+        _job(2, "Analyst II", status="applied"),
+        _job(3, "Radiologist", status="applied"),
+    ]
+    assert suggest_titles(jobs, _prefs()) == ["Radiologist"]
