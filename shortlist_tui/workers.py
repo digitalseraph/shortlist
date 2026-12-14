@@ -41,7 +41,7 @@ from shortlist.sources.scraped.linkedin import LinkedInBanDetectedError, LinkedI
 from shortlist.sources.scraped.otta import OttaBanDetectedError, OttaSource
 from shortlist.sources.scraped.wellfound import WellfoundBanDetectedError, WellfoundSource
 from shortlist.store import db as store_db
-from shortlist.store import runs
+from shortlist.store import pauses, runs
 from shortlist.store.runs import (
     CancelCheck,
     Recorder,
@@ -159,6 +159,12 @@ def _fetch_all(
             cooled.append(src.name)
             on(f"fetch[{src.name}]: cooled, skipping")
             continue
+        paused = pauses.active_pauses(db_path, src.name)
+        if whole := paused.pop("", None):
+            cooled.append(src.name)
+            on(pauses.describe(whole, skipping=True))
+            continue
+        src.skip_targets({target: p.until for target, p in paused.items()})
         on(f"fetch[{src.name}]: starting…")
         try:
             n = 0
@@ -189,6 +195,10 @@ def _fetch_all(
         except Exception as e:  # noqa: BLE001
             errors.append(f"{src.name}: {e}")
             on(f"fetch[{src.name}]: error — {e}")
+        finally:
+            # Also after Stop or an error: what was learned about 429s still holds.
+            for p in pauses.record_outcomes(db_path, src.name, src.target_outcomes()):
+                on(pauses.describe(p))
     parts = [f"fetched {total} jobs"]
     if cooled:
         parts.append(f"({len(cooled)} cooled)")

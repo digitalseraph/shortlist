@@ -12,7 +12,9 @@ from pydantic import ValidationError
 from shortlist.config import Prefs, load_prefs
 from shortlist.profiles import Profile
 from shortlist.sources import catalog
+from shortlist.sources._ratelimit import clock
 from shortlist.store import db as store_db
+from shortlist.store import pauses
 from shortlist_web import settings_forms
 from shortlist_web.routes._shared import (
     current_prefs,
@@ -37,7 +39,11 @@ def _render(
     code: int = 200,
 ) -> HTMLResponse:
     statuses = store_db.source_statuses(profile.db_path)
-    cards = [_card(info, prefs, values, statuses.get(info.key)) for info in catalog.CATALOG]
+    paused = pauses.all_active_pauses(profile.db_path)
+    cards = [
+        _card(info, prefs, values, statuses.get(info.key), paused.get(info.key, []))
+        for info in catalog.CATALOG
+    ]
     groups = [
         (heading, lead, sorted(members, key=lambda c: c["state"] != "on"))
         for access, (heading, lead) in _GROUPS.items()
@@ -82,6 +88,7 @@ def _card(
     prefs: Prefs | None,
     values: dict[str, object],
     status: store_db.SourceStatus | None,
+    paused: list[pauses.Pause],
 ) -> dict[str, Any]:
     """One source's card: its switch, and a state of "on", "setup" or "off".
 
@@ -111,12 +118,35 @@ def _card(
         "note": note,
         "status": status,
         "missing_env": missing_env,
+        # Sites or the whole source left alone after rate limiting, until a local time.
+        "pauses": [
+            {"key": f"{p.source}|{p.target}", "name": p.label or p.target, "until": clock(p.until)}
+            for p in paused
+        ],
     }
 
 
 @router.get("/sources", response_class=HTMLResponse)
 def sources_view(
     request: Request, profile: Profile = Depends(profile_dep), saved: bool = False
+) -> HTMLResponse:
+    return _page(request, profile, note="Saved." if saved else "")
+
+
+@router.post("/sources/resume", response_class=HTMLResponse)
+async def resume_target(request: Request, profile: Profile = Depends(profile_dep)) -> HTMLResponse:
+    """Try now: end one rate-limit pause so the next search tries that target."""
+    source, _, target = str((await request.form()).get("pause") or "").partition("|")
+    paused = pauses.active_pauses(profile.db_path, source).get(target)
+    if paused is None:
+        return _page(request, profile, error="That pause has already ended.", code=400)
+    pauses.clear_pause(profile.db_path, source, target)
+    name = paused.label or paused.target or catalog.get(source).label
+    return _page(request, profile, note=f"{name} will be tried on the next search.")
+
+
+def _page(
+    request: Request, profile: Profile, *, note: str = "", error: str = "", code: int = 200
 ) -> HTMLResponse:
     try:
         prefs: Prefs | None = load_prefs(profile.prefs_path)
@@ -129,7 +159,7 @@ def sources_view(
             error=f"prefs.yaml could not be loaded ({exc}); fix it under Settings > Advanced.",
         )
     values = settings_forms.prefs_values(prefs) if prefs else {}
-    return _render(request, profile, prefs=prefs, values=values, note="Saved." if saved else "")
+    return _render(request, profile, prefs=prefs, values=values, note=note, error=error, code=code)
 
 
 @router.post("/sources", response_class=HTMLResponse, response_model=None)

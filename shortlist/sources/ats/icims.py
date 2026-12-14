@@ -18,7 +18,7 @@ import json
 import logging
 import re
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, ClassVar
@@ -37,6 +37,7 @@ from tenacity import (
 
 from shortlist.models import RawJob
 from shortlist.sources._comp import parse_comp_from_text
+from shortlist.sources._ratelimit import RateLimited, RateLimitHit, clock, retry_after
 from shortlist.sources.base import Source
 
 logger = logging.getLogger(__name__)
@@ -300,11 +301,19 @@ class IcimsSource(Source):
             event_hooks={"request": [_only_icims_hosts]},
         )
         self._next_request_at = 0.0
+        self._paused: dict[str, datetime] = {}  # portal host -> paused until (UTC)
+        self._outcomes: dict[str, RateLimitHit | None] = {}
 
     def __del__(self) -> None:
         if self._owns_client:
             with contextlib.suppress(Exception):
                 self._client.close()
+
+    def skip_targets(self, paused: Mapping[str, datetime]) -> None:
+        self._paused = dict(paused)
+
+    def target_outcomes(self) -> dict[str, RateLimitHit | None]:
+        return dict(self._outcomes)
 
     @retry(
         retry=retry_if_exception_type((httpx.HTTPStatusError, httpx.TransportError)),
@@ -322,6 +331,9 @@ class IcimsSource(Source):
             resp = self._client.get(url, params=params)
         finally:
             self._next_request_at = time.monotonic() + self._delay_s
+        if resp.status_code == 429:
+            # Not retried: the portal is paused for a later search instead.
+            raise RateLimited(resp.url.host, retry_after(resp))
         if resp.status_code >= 500:
             resp.raise_for_status()
         return resp
@@ -351,48 +363,68 @@ class IcimsSource(Source):
             except ValueError as e:
                 logger.warning("icims: skipping portal: %s", e)
                 continue
+            if until := self._paused.get(portal.host):
+                logger.info(
+                    "icims: %s paused until %s (rate limited); skipping",
+                    portal.company,
+                    clock(until),
+                    extra=progress,
+                )
+                continue
             logger.info("icims: searching %s (%d of %d)", portal.company, n, total, extra=progress)
             found = 0
-            for q, query in enumerate(self._queries, start=1):
-                logger.info(
-                    'icims: %s: search %d of %d, "%s"',
-                    portal.company,
-                    q,
-                    len(self._queries),
-                    query,
-                    extra=progress,
-                )
-                # Keep the pages read before a failure; their jobs are still good.
-                hits: list[SearchHit] = []
-                try:
-                    hits.extend(self._search(portal, query))
-                except httpx.HTTPError as e:
-                    logger.warning("icims: search failed for %s %r: %s", portal.host, query, e)
-                new = [h for h in hits if f"{portal.prefix}:{h.job_id}" not in seen]
-                seen.update(f"{portal.prefix}:{h.job_id}" for h in new)
-                logger.info(
-                    'icims: %s: "%s" found %d jobs, %d not seen yet in this search',
-                    portal.company,
-                    query,
-                    len(hits),
-                    len(new),
-                    extra=progress,
-                )
-                for i, hit in enumerate(new, start=1):
-                    try:
-                        job = self._job(portal, hit)
-                    except (httpx.HTTPError, ValueError) as e:
-                        logger.warning("icims: job %s failed: %s", hit.url, e)
-                        continue
-                    finally:
-                        if i % 5 == 0 or i == len(new):
-                            logger.info(
-                                "icims: %s: read %d of %d job pages",
-                                portal.company,
-                                i,
-                                len(new),
-                                extra=progress,
-                            )
+            try:
+                for job in self._fetch_portal(portal, seen):
                     found += 1
                     yield job
+            except RateLimited as e:
+                self._outcomes[portal.host] = RateLimitHit(portal.company, e.retry_after)
+                logger.warning("icims: %s is rate limiting requests; pausing it", portal.company)
+            else:
+                self._outcomes[portal.host] = None
             logger.info("icims: %s: %d jobs", portal.company, found, extra=progress)
+
+    def _fetch_portal(self, portal: IcimsPortal, seen: set[str]) -> Iterator[RawJob]:
+        """Every query on one portal. A 429 (RateLimited) ends the portal."""
+        progress = {"progress": True}
+        for q, query in enumerate(self._queries, start=1):
+            logger.info(
+                'icims: %s: search %d of %d, "%s"',
+                portal.company,
+                q,
+                len(self._queries),
+                query,
+                extra=progress,
+            )
+            # Keep the pages read before a failure; their jobs are still good.
+            hits: list[SearchHit] = []
+            try:
+                hits.extend(self._search(portal, query))
+            except httpx.HTTPError as e:
+                logger.warning("icims: search failed for %s %r: %s", portal.host, query, e)
+            new = [h for h in hits if f"{portal.prefix}:{h.job_id}" not in seen]
+            seen.update(f"{portal.prefix}:{h.job_id}" for h in new)
+            logger.info(
+                'icims: %s: "%s" found %d jobs, %d not seen yet in this search',
+                portal.company,
+                query,
+                len(hits),
+                len(new),
+                extra=progress,
+            )
+            for i, hit in enumerate(new, start=1):
+                try:
+                    job = self._job(portal, hit)
+                except (httpx.HTTPError, ValueError) as e:
+                    logger.warning("icims: job %s failed: %s", hit.url, e)
+                    continue
+                finally:
+                    if i % 5 == 0 or i == len(new):
+                        logger.info(
+                            "icims: %s: read %d of %d job pages",
+                            portal.company,
+                            i,
+                            len(new),
+                            extra=progress,
+                        )
+                yield job

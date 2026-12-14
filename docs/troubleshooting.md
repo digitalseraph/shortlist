@@ -78,6 +78,23 @@ log output. In the meantime, disable the broken source and rely on ATS APIs. See
 
 ---
 
+## Rate-limited job sources (HTTP 429)
+
+Workday sites and iCIMS portals are paused one at a time; Jooble and Adzuna are paused as a
+whole source. Workday tries a 429 once more after Retry-After (at most 60 s) or 15 s; the
+others stop at the first 429. The run log then shows a line like
+`workday: Philips paused until 1:15 PM (rate limited)`, and later searches skip it.
+
+- Pause length: 2 h after the first 429 in a row, 6 h after the second, 24 h after that. A
+  longer Retry-After from the server wins. A search of that target without a 429 resets it.
+- Jooble and Adzuna daily quotas: paused until 00:00 UTC (Adzuna: or for as long as its
+  Retry-After asks).
+- To try one sooner, press **Try now** next to it on the Sources page.
+
+Pauses live in the `pauses` table of the person's database (migration `008_pauses.sql`).
+
+---
+
 ## PDF rendering issues
 
 ### "PDF skipped" warning

@@ -152,18 +152,23 @@ def test_local_site_tags_job_locations() -> None:
     assert raw.location == f"Kennestone Hospital {LOCAL_EMPLOYER_TAG}"
 
 
-def test_rate_limit_wait_grows_without_retry_after() -> None:
-    import httpx
-    from tenacity import RetryCallState
+def test_rate_limit_waits_flat_without_retry_after_and_reads_http_dates() -> None:
+    from email.utils import format_datetime
 
-    from shortlist.sources.ats.workday import _retry_wait
+    soon = format_datetime(datetime.now(UTC) + timedelta(seconds=30), usegmt=True)
+    assert _retry_wait(_state_after(_status_error(429))) == 15.0
+    assert 25 <= _retry_wait(_state_after(_status_error(429, {"Retry-After": soon}))) <= 30
 
-    def state(attempt: int) -> RetryCallState:
-        s = RetryCallState(retry_object=None, fn=None, args=(), kwargs={})  # type: ignore[arg-type]
-        s.attempt_number = attempt
-        req = httpx.Request("POST", "https://x.wd1.myworkdayjobs.com/wday/cxs/x/y/jobs")
-        err = httpx.HTTPStatusError("429", request=req, response=httpx.Response(429, request=req))
-        s.set_exception((type(err), err, None))
-        return s
 
-    assert [_retry_wait(state(n)) for n in (1, 2, 3, 4)] == [15.0, 30.0, 60.0, 60.0]
+def test_rate_limits_get_one_retry_other_errors_three() -> None:
+    from shortlist.sources.ats.workday import _give_up
+
+    def after(exc: BaseException, attempt: int) -> RetryCallState:
+        state = _state_after(exc)
+        state.attempt_number = attempt
+        return state
+
+    assert not _give_up(after(_status_error(429), 1))
+    assert _give_up(after(_status_error(429), 2))
+    assert not _give_up(after(_status_error(503), 3))
+    assert _give_up(after(_status_error(503), 4))

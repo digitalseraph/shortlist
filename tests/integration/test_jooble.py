@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -10,6 +11,7 @@ import httpx
 import pytest
 import respx
 
+from shortlist.sources._ratelimit import RateLimitHit
 from shortlist.sources.curated.jooble import KEY_ENV, JoobleSource
 
 FIXTURE = Path(__file__).parent.parent / "fixtures" / "jooble" / "search.json"
@@ -117,6 +119,37 @@ def test_quota_429_stops_the_run_and_keeps_what_was_collected(
     assert len(jobs) == 2
     assert "quota" in caplog.text
     assert "env-key" not in caplog.text
+
+
+@respx.mock
+@pytest.mark.usefixtures("key")
+def test_quota_429_pauses_the_source_until_midnight_utc(monkeypatch: pytest.MonkeyPatch) -> None:
+    midnight = datetime(2026, 12, 15, tzinfo=UTC)
+    monkeypatch.setattr("shortlist.sources.curated.jooble.next_utc_midnight", lambda: midnight)
+    respx.post(API).mock(return_value=httpx.Response(429, headers={"Retry-After": "60"}))
+
+    src = JoobleSource(queries=["python"])
+    list(src.fetch(since=None))
+
+    assert src.target_outcomes() == {"": RateLimitHit(retry_after=60.0, until=midnight)}
+
+
+@respx.mock
+@pytest.mark.usefixtures("key")
+def test_search_without_a_429_is_reported_clean() -> None:
+    respx.post(API).mock(return_value=httpx.Response(200, json=_payload()))
+    src = JoobleSource(queries=["python"])
+    list(src.fetch(since=None))
+    assert src.target_outcomes() == {"": None}
+
+
+@respx.mock
+@pytest.mark.usefixtures("key")
+def test_rejected_key_is_not_a_rate_limit() -> None:
+    respx.post(API).mock(return_value=httpx.Response(403))
+    src = JoobleSource(queries=["python"])
+    list(src.fetch(since=None))
+    assert src.target_outcomes() == {}
 
 
 @respx.mock

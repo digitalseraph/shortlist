@@ -8,6 +8,7 @@ import httpx
 import pytest
 import respx
 
+from shortlist.sources._ratelimit import RateLimitHit, clock
 from shortlist.sources.ats.icims import IcimsSource
 
 FIXTURES = Path(__file__).parent.parent / "fixtures" / "icims"
@@ -116,3 +117,41 @@ def test_logs_progress_per_portal(caplog: pytest.LogCaptureFixture) -> None:
         "icims: Northside Hospital: read 2 of 2 job pages",
         "icims: Northside Hospital: 2 jobs",
     ]
+
+
+@respx.mock
+def test_rate_limited_portal_is_reported_and_left_alone() -> None:
+    """A 429 ends that portal's search for this run and gets it paused."""
+    emory = respx.get(f"{EMORY}/jobs/search").mock(
+        return_value=httpx.Response(429, headers={"Retry-After": "120"})
+    )
+    _mock_northside()
+    src = IcimsSource(
+        ["Emory | clinical-emory.icims.com", "careers-northside.icims.com"],
+        ["PACS", "RIS"],
+        delay_s=0,
+    )
+    jobs = list(src.fetch(since=None))
+
+    assert emory.call_count == 1  # the second query is never sent
+    assert {j.company for j in jobs} == {"Northside"}
+    assert src.target_outcomes() == {
+        "clinical-emory.icims.com": RateLimitHit(label="Emory", retry_after=120.0),
+        "careers-northside.icims.com": None,
+    }
+
+
+@respx.mock
+def test_paused_portal_is_skipped(caplog: pytest.LogCaptureFixture) -> None:
+    import logging
+    from datetime import UTC, datetime, timedelta
+
+    emory = respx.get(f"{EMORY}/jobs/search").mock(return_value=_html("northside_search.html"))
+    until = datetime.now(UTC) + timedelta(hours=6)
+    src = IcimsSource(["Emory | clinical-emory.icims.com"], ["PACS"], delay_s=0)
+    src.skip_targets({"clinical-emory.icims.com": until})
+    with caplog.at_level(logging.INFO, logger="shortlist.sources.ats.icims"):
+        assert list(src.fetch(since=None)) == []
+
+    assert emory.call_count == 0
+    assert f"icims: Emory paused until {clock(until)} (rate limited); skipping" in caplog.text

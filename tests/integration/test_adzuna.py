@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -10,6 +11,7 @@ import httpx
 import pytest
 import respx
 
+from shortlist.sources._ratelimit import RateLimitHit
 from shortlist.sources.curated.adzuna import APP_ID_ENV, APP_KEY_ENV, AdzunaSource
 
 FIXTURE = Path(__file__).parent.parent / "fixtures" / "adzuna" / "search.json"
@@ -112,3 +114,45 @@ def test_failed_search_is_logged_without_keys_and_others_continue(
     assert len(jobs) == 2
     assert "search failed" in caplog.text
     assert "env-key" not in caplog.text
+
+
+@respx.mock
+@pytest.mark.usefixtures("keys")
+def test_429_stops_the_run_and_pauses_until_midnight_utc(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    midnight = datetime(2026, 12, 15, tzinfo=UTC)
+    monkeypatch.setattr("shortlist.sources.curated.adzuna.next_utc_midnight", lambda: midnight)
+    route = respx.get(PAGE.format(1)).mock(
+        side_effect=[httpx.Response(200, json=_payload()), httpx.Response(429)]
+    )
+
+    src = AdzunaSource(queries=["python", "vue", "react"])
+    jobs = list(src.fetch(since=None))
+
+    assert route.call_count == 2  # the third search is never sent
+    assert len(jobs) == 2
+    assert src.target_outcomes() == {"": RateLimitHit(until=midnight)}
+
+
+@respx.mock
+@pytest.mark.usefixtures("keys")
+def test_429_with_retry_after_pauses_for_that_long() -> None:
+    respx.get(PAGE.format(1)).mock(return_value=httpx.Response(429, headers={"Retry-After": "600"}))
+    src = AdzunaSource(queries=["python"])
+    before = datetime.now(UTC)
+    list(src.fetch(since=None))
+
+    hit = src.target_outcomes()[""]
+    assert hit is not None and hit.until is not None
+    assert hit.retry_after == 600.0
+    assert timedelta(seconds=599) <= hit.until - before <= timedelta(seconds=602)
+
+
+@respx.mock
+@pytest.mark.usefixtures("keys")
+def test_run_without_a_429_is_reported_clean() -> None:
+    respx.get(PAGE.format(1)).mock(return_value=httpx.Response(200, json=_payload()))
+    src = AdzunaSource(queries=["python"])
+    list(src.fetch(since=None))
+    assert src.target_outcomes() == {"": None}

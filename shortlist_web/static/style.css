@@ -958,6 +958,8 @@ details.settings-section[open] > summary { margin-bottom: var(--space-3); }
 
 .source-note { font-weight: 600; }
 .source-footer { font-size: var(--text-sm); color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+.source-pauses { list-style: none; margin: var(--space-2) 0 0; padding: 0; font-size: var(--text-sm); display: grid; gap: var(--space-1); }
+.source-pauses li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
 .source-settings { margin: var(--space-2) 0 0; }
 .source-settings > summary { color: var(--action); width: fit-content; }
 .source-settings[open] > summary { margin-bottom: var(--space-2); }

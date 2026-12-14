@@ -12,7 +12,9 @@ from markupsafe import escape
 from shortlist import profiles
 from shortlist.config import load_prefs
 from shortlist.sources import catalog
+from shortlist.sources._ratelimit import clock
 from shortlist.store import db as store_db
+from shortlist.store import pauses
 from shortlist_web.app import create_app
 
 
@@ -128,3 +130,39 @@ def test_source_settings_are_folded_with_an_entry_count(client: TestClient) -> N
     assert "Settings (2 entries)" in page
     # Folded fields still post their values.
     assert "acme\nbeta" in page
+
+
+def _source_card(page: str, label: str) -> str:
+    start = page.index(f'<span class="source-name">{label}</span>')
+    return page[start : page.index("</fieldset>", start)]
+
+
+def test_card_lists_paused_targets_with_a_try_now_button(client: TestClient) -> None:
+    prof = profiles.load("sam")
+    p = pauses.pause(prof.db_path, "workday", "philips.wd3.myworkdayjobs.com/x", label="Philips")
+    card = _source_card(client.get("/p/sam/sources").text, "Workday career sites")
+    assert "Philips" in card
+    assert f"Paused until {clock(p.until)}" in card
+    assert 'value="workday|philips.wd3.myworkdayjobs.com/x"' in card
+    assert "Try now" in card
+
+
+def test_try_now_clears_that_pause(client: TestClient) -> None:
+    prof = profiles.load("sam")
+    pauses.pause(prof.db_path, "workday", "philips.wd3.myworkdayjobs.com/x", label="Philips")
+    pauses.pause(prof.db_path, "jooble", "", until=datetime.now(UTC) + timedelta(hours=3))
+
+    r = client.post(
+        "/p/sam/sources/resume", data={"pause": "workday|philips.wd3.myworkdayjobs.com/x"}
+    )
+
+    assert r.status_code == 200
+    assert "Philips will be tried on the next search." in r.text
+    assert pauses.active_pauses(prof.db_path, "workday") == {}
+    assert set(pauses.active_pauses(prof.db_path, "jooble")) == {""}  # others stay paused
+    assert "Paused until" in _source_card(r.text, "Jooble")
+
+
+def test_try_now_with_a_bad_value_changes_nothing(client: TestClient) -> None:
+    r = client.post("/p/sam/sources/resume", data={"pause": "nonsense"})
+    assert r.status_code == 400

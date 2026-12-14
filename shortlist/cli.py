@@ -48,6 +48,7 @@ from shortlist.sources.scraped.linkedin import LinkedInBanDetectedError, LinkedI
 from shortlist.sources.scraped.otta import OttaBanDetectedError, OttaSource
 from shortlist.sources.scraped.wellfound import WellfoundBanDetectedError, WellfoundSource
 from shortlist.store import db as store_db
+from shortlist.store import pauses
 from shortlist.store import runs as run_store
 from shortlist.store.db import (
     add_contact as store_add_contact,
@@ -359,6 +360,11 @@ def fetch(
             if store_db.is_source_in_cooldown(db, src.name):
                 say(f"{src.name} in cooldown, skipping", "dim")
                 continue
+            paused = pauses.active_pauses(db, src.name)
+            if whole := paused.pop("", None):
+                say(pauses.describe(whole, skipping=True), "dim")
+                continue
+            src.skip_targets({target: p.until for target, p in paused.items()})
             try:
                 n = 0
                 src.remember(store_db.source_urls(db, src.name))
@@ -383,6 +389,10 @@ def fetch(
                 say(f"{src.name} banned — cooled down until {until.isoformat()}", "red")
             except Exception as e:  # noqa: BLE001 — surface and continue
                 say(f"{src.name} error: {e}", "yellow")
+            finally:
+                # Also after Stop or an error: what was learned about 429s still holds.
+                for p in pauses.record_outcomes(db, src.name, src.target_outcomes()):
+                    say(pauses.describe(p), "yellow")
         rec.summary = f"fetched {total} jobs"
 
     console.print(rec.summary)

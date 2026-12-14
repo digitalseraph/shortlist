@@ -52,6 +52,17 @@
         {% if card.status.cooldown_until %}<span class="badge state-setup">Paused until {{ card.status.cooldown_until.isoformat() | when }} after being blocked</span>{% endif %}
       </p>
       {% endif %}
+      {% if card.pauses %}
+      <ul class="source-pauses" aria-label="Paused after rate limiting">
+        {% for p in card.pauses %}
+        <li>
+          {% if p.name %}<span>{{ p.name }}</span>{% endif %}
+          <span class="badge state-setup">Paused until {{ p.until }}</span>
+          <button type="submit" class="btn-small" formaction="/p/{{ active.slug }}/sources/resume" formmethod="post" formnovalidate name="pause" value="{{ p.key }}">Try now<span class="visually-hidden"> {{ p.name or info.label }}</span></button>
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
     </fieldset>
     {% endfor %}
   </section>

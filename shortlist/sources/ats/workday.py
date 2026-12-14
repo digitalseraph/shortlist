@@ -24,7 +24,7 @@ import html
 import logging
 import re
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, ClassVar
@@ -36,12 +36,12 @@ from tenacity import (
     RetryCallState,
     retry,
     retry_if_exception,
-    stop_after_attempt,
     wait_exponential_jitter,
 )
 
 from shortlist.models import LOCAL_EMPLOYER_TAG, RawJob
 from shortlist.sources._comp import parse_comp_from_text
+from shortlist.sources._ratelimit import RateLimited, RateLimitHit, clock, retry_after
 from shortlist.sources.base import Source
 
 logger = logging.getLogger(__name__)
@@ -66,6 +66,11 @@ class WorkdaySite:
     site: str
     company: str
     local: bool = False  # jobs here count as in the person's area
+
+    @property
+    def key(self) -> str:
+        """Names the site in rate-limit pauses: "wellstar.wd1.myworkdayjobs.com/careers"."""
+        return f"{self.host}/{self.site}"
 
 
 def parse_site(line: str) -> WorkdaySite:
@@ -172,10 +177,15 @@ def _normalize(
     )
 
 
-_ATTEMPTS = 4  # one try plus three retries
+_ATTEMPTS = 4  # server and network errors: one try plus three retries
+_RATE_LIMIT_ATTEMPTS = 2  # a 429: one try plus one retry, then the site is paused
 _RATE_LIMIT_WAIT_S = 15.0  # pause after a 429 that gives no Retry-After
 _MAX_RETRY_AFTER_S = 60.0
 _backoff = wait_exponential_jitter(initial=1, max=8)
+
+
+def _is_rate_limit(exc: BaseException | None) -> bool:
+    return isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 429
 
 
 def _is_retryable(exc: BaseException) -> bool:
@@ -188,35 +198,45 @@ def _is_retryable(exc: BaseException) -> bool:
     return False
 
 
+def _outcome(state: RetryCallState) -> BaseException | None:
+    return state.outcome.exception() if state.outcome else None
+
+
+def _give_up(state: RetryCallState) -> bool:
+    """A 429 gets one retry. Waiting out a site that keeps refusing costs minutes
+    for nothing, so the site is paused for a later search instead."""
+    limit = _RATE_LIMIT_ATTEMPTS if _is_rate_limit(_outcome(state)) else _ATTEMPTS
+    return state.attempt_number >= limit
+
+
 def _retry_wait(state: RetryCallState) -> float:
     """Wait out a 429 (Retry-After, capped); otherwise a short jittered backoff.
 
     Wellstar answered detail calls 1 s apart with 429s (2026-12-13), and a 1-3 s
     backoff only drew more of them.
     """
-    exc = state.outcome.exception() if state.outcome else None
-    if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 429:
-        try:
-            return min(float(exc.response.headers.get("Retry-After", "")), _MAX_RETRY_AFTER_S)
-        except ValueError:
-            # 15, 30, 60 s: a flat 15 s kept hitting Wellstar's limit (2026-12-14).
-            wait: float = _RATE_LIMIT_WAIT_S * 2 ** (state.attempt_number - 1)
-            return min(wait, _MAX_RETRY_AFTER_S)
+    exc = _outcome(state)
+    if isinstance(exc, httpx.HTTPStatusError) and _is_rate_limit(exc):
+        wait = retry_after(exc.response)
+        return min(_RATE_LIMIT_WAIT_S if wait is None else wait, _MAX_RETRY_AFTER_S)
     return float(_backoff(state))
 
 
 def _log_retry(state: RetryCallState) -> None:
     """Say plainly that a site is being waited on, instead of tenacity's own line."""
-    exc = state.outcome.exception() if state.outcome else None
+    exc = _outcome(state)
     url = str(state.args[2]) if len(state.args) > 2 else ""
     tenant = (urlparse(url).hostname or "workday").split(".")[0]
     wait = state.next_action.sleep if state.next_action else 0
-    limited = isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 429
-    reason = "is limiting requests" if limited else f"did not answer ({exc})"
+    if _is_rate_limit(exc):
+        logger.warning(
+            "workday: %s is limiting requests; waiting %.0f s, then trying once more", tenant, wait
+        )
+        return
     logger.warning(
-        "workday: %s %s; waiting %.0f s, then retry %d of %d",
+        "workday: %s did not answer (%s); waiting %.0f s, then retry %d of %d",
         tenant,
-        reason,
+        exc,
         wait,
         state.attempt_number,
         _ATTEMPTS - 1,
@@ -236,7 +256,7 @@ class WorkdayClient:
 
     @retry(
         retry=retry_if_exception(_is_retryable),
-        stop=stop_after_attempt(_ATTEMPTS),
+        stop=_give_up,
         wait=_retry_wait,
         before_sleep=_log_retry,
         reraise=True,
@@ -251,12 +271,23 @@ class WorkdayClient:
     def _api_base(site: WorkdaySite) -> str:
         return f"https://{site.host}/wday/cxs/{site.tenant}/{site.site}"
 
+    def _call(
+        self, site: WorkdaySite, method: str, url: str, body: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """`_send`, with a 429 that outlasted its retry raised as RateLimited."""
+        try:
+            return self._send(method, url, body)
+        except httpx.HTTPStatusError as e:
+            if _is_rate_limit(e):
+                raise RateLimited(site.key, retry_after(e.response)) from e
+            raise
+
     def search(self, site: WorkdaySite, query: str, *, offset: int) -> dict[str, Any]:
         body = {"appliedFacets": {}, "limit": PAGE_SIZE, "offset": offset, "searchText": query}
-        return self._send("POST", f"{self._api_base(site)}/jobs", body)
+        return self._call(site, "POST", f"{self._api_base(site)}/jobs", body)
 
     def detail(self, site: WorkdaySite, external_path: str) -> dict[str, Any]:
-        return self._send("GET", f"{self._api_base(site)}{external_path}")
+        return self._call(site, "GET", f"{self._api_base(site)}{external_path}")
 
 
 def _last_segment(url_or_path: str) -> str:
@@ -297,11 +328,19 @@ class WorkdaySource(Source):
         self._title_filter = title_filter
         self._known: set[str] = set()  # last URL segments of stored postings
         self._requested = False
+        self._paused: dict[str, datetime] = {}  # site key -> paused until (UTC)
+        self._outcomes: dict[str, RateLimitHit | None] = {}
 
     def remember(self, urls: set[str]) -> None:
         # Compare by the last path segment ("Title_JR-82078"): the stored URL may be
         # Workday's externalUrl or one built from the posting path.
         self._known = {_last_segment(u) for u in urls}
+
+    def skip_targets(self, paused: Mapping[str, datetime]) -> None:
+        self._paused = dict(paused)
+
+    def target_outcomes(self) -> dict[str, RateLimitHit | None]:
+        return dict(self._outcomes)
 
     def _pause(self) -> None:
         """Sleep between requests (not before the first) to stay polite."""
@@ -314,6 +353,14 @@ class WorkdaySource(Source):
         seen: set[tuple[str, str]] = set()
         progress = {"progress": True}  # kept in the run log; see shortlist.store.runs
         for n, site in enumerate(self._sites, start=1):
+            if until := self._paused.get(site.key):
+                logger.info(
+                    "workday: %s paused until %s (rate limited); skipping",
+                    site.company,
+                    clock(until),
+                    extra=progress,
+                )
+                continue
             total = len(self._sites)
             logger.info("workday: searching %s (%d of %d)", site.company, n, total, extra=progress)
             found = 0
@@ -321,8 +368,14 @@ class WorkdaySource(Source):
                 for job in self._fetch_site(site, now, seen):
                     found += 1
                     yield job
+            except RateLimited as e:
+                # Still throttled after its retry: more queries only draw more 429s.
+                self._outcomes[site.key] = RateLimitHit(site.company, e.retry_after)
+                logger.warning("workday: %s is rate limiting requests; pausing it", site.company)
             except (httpx.HTTPError, ValueError, KeyError) as e:
                 logger.warning("workday fetch failed for %s/%s: %s", site.host, site.site, e)
+            else:
+                self._outcomes[site.key] = None
             logger.info("workday: %s: %d jobs", site.company, found, extra=progress)
 
     def _fetch_site(
@@ -344,18 +397,6 @@ class WorkdaySource(Source):
             )
             try:
                 postings = list(self._search_all(site, query))
-            except httpx.HTTPStatusError as e:
-                if e.response.status_code == 429:
-                    # Still throttled after every retry: more queries only draw more 429s.
-                    logger.warning(
-                        "workday: %s is rate limiting searches; trying it again next time",
-                        site.company,
-                    )
-                    return
-                logger.warning(
-                    "workday search %r failed for %s/%s: %s", query, site.host, site.site, e
-                )
-                continue
             except (httpx.HTTPError, ValueError, KeyError) as e:
                 # Any other failed search costs that query, not the site.
                 logger.warning(

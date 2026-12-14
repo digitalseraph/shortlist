@@ -3,6 +3,8 @@
 API: https://developer.adzuna.com/docs/search (parameters in the spec behind
 https://developer.adzuna.com/activedocs). Needs a free app id and key, read
 from the ADZUNA_APP_ID and ADZUNA_APP_KEY environment variables unless passed.
+A free app has a daily call limit; a 429 stops the run and reports the source
+for a pause until 00:00 UTC, or for as long as Retry-After asks.
 """
 
 from __future__ import annotations
@@ -11,7 +13,7 @@ import contextlib
 import logging
 import os
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar
 
 import httpx
@@ -19,6 +21,7 @@ from pydantic import HttpUrl
 
 from shortlist import places
 from shortlist.models import RawJob
+from shortlist.sources._ratelimit import RateLimitHit, next_utc_midnight, retry_after
 from shortlist.sources.base import Source
 
 logger = logging.getLogger(__name__)
@@ -106,10 +109,14 @@ class AdzunaSource(Source):
         self._app_id = app_id
         self._app_key = app_key
         self._client = httpx.Client(timeout=timeout)
+        self._outcomes: dict[str, RateLimitHit | None] = {}  # "" is the whole source
 
     def __del__(self) -> None:
         with contextlib.suppress(Exception):
             self._client.close()
+
+    def target_outcomes(self) -> dict[str, RateLimitHit | None]:
+        return dict(self._outcomes)
 
     def search_params(self) -> list[dict[str, str]]:
         """Query parameters (without keys or page) for every query in every location."""
@@ -146,6 +153,12 @@ class AdzunaSource(Source):
             for page in range(1, self._max_pages + 1):
                 try:
                     resp = self._client.get(_API.format(page=page), params={**keys, **params})
+                    if resp.status_code == 429:
+                        self._outcomes[""] = _quota_hit(resp)
+                        logger.warning(
+                            "adzuna: daily request limit reached; stopping with %d jobs", len(out)
+                        )
+                        return out
                     resp.raise_for_status()
                 except httpx.HTTPError as e:
                     logger.warning("adzuna: search failed for %s: %s", params, _reason(e))
@@ -154,4 +167,13 @@ class AdzunaSource(Source):
                 out.extend(parse_results(payload, remote=remote))
                 if len(payload.get("results") or []) < _PAGE_SIZE:
                     break  # last page
+        self._outcomes[""] = None
         return out
+
+
+def _quota_hit(resp: httpx.Response) -> RateLimitHit:
+    """Pause until the daily reset at 00:00 UTC, unless Retry-After says otherwise."""
+    wait = retry_after(resp)
+    if wait is None:
+        return RateLimitHit(until=next_utc_midnight())
+    return RateLimitHit(retry_after=wait, until=datetime.now(UTC) + timedelta(seconds=wait))

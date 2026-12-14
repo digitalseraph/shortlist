@@ -48,7 +48,7 @@ def test_db_status_reports_version(env):
     runner.invoke(app, ["db", "init"])
     result = runner.invoke(app, ["db", "status"])
     assert result.exit_code == 0
-    assert "schema version: 7" in result.output.lower()
+    assert "schema version: 8" in result.output.lower()
 
 
 def test_db_status_when_uninitialized(env):
@@ -655,7 +655,9 @@ def test_fetch_with_curated_sources_runs_no_errors(env, monkeypatch):
     prof.prefs_path.write_text(prefs_yaml)
     runner.invoke(app, ["db", "init"])
 
-    class _Stub:
+    from shortlist.sources.base import Source
+
+    class _Stub(Source):
         def __init__(self, name):
             self.name = name
 

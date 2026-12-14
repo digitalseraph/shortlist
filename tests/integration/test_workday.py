@@ -9,6 +9,7 @@ import pytest
 import respx
 from tenacity import wait_none
 
+from shortlist.sources._ratelimit import RateLimitHit, clock
 from shortlist.sources.ats.workday import WorkdayClient, WorkdaySource
 
 FIXTURES = Path(__file__).parent.parent / "fixtures" / "workday"
@@ -262,12 +263,66 @@ def test_rate_limit_wait_is_logged_in_plain_words(caplog: pytest.LogCaptureFixtu
     assert not any(m.startswith("Retrying") for m in messages)
 
 
-@respx.mock
-def test_rate_limited_site_is_left_for_next_time() -> None:
-    """Still 429 after every retry: the site is throttling us, so skip its other queries."""
-    search = respx.post(f"{API}/jobs").mock(return_value=httpx.Response(429))
+WELLSTAR_KEY = "wellstar.wd1.myworkdayjobs.com/wellstarcareers"
 
-    out = list(WorkdaySource([WELLSTAR], ["epic", "beaker", "pacs"], delay_s=0).fetch(since=None))
+
+@respx.mock
+def test_rate_limited_site_is_reported_after_one_retry() -> None:
+    """Still 429 after one retry: the site is throttling us, so skip its other queries."""
+    search = respx.post(f"{API}/jobs").mock(
+        return_value=httpx.Response(429, headers={"Retry-After": "3600"})
+    )
+
+    src = WorkdaySource(["Wellstar Health | " + WELLSTAR], ["epic", "beaker", "pacs"], delay_s=0)
+    out = list(src.fetch(since=None))
 
     assert out == []
-    assert search.call_count == 4  # one query's retries, then the site is skipped
+    assert search.call_count == 2  # one try plus one retry, then the site is left alone
+    assert src.target_outcomes() == {
+        WELLSTAR_KEY: RateLimitHit(label="Wellstar Health", retry_after=3600.0)
+    }
+
+
+@respx.mock
+def test_rate_limited_detail_also_stops_the_site() -> None:
+    respx.post(f"{API}/jobs").mock(
+        return_value=httpx.Response(200, json=_load("search_page2.json") | {"total": 1})
+    )
+    detail = respx.get(url__regex=rf"{API}/job/.*").mock(return_value=httpx.Response(429))
+
+    src = WorkdaySource([WELLSTAR], ["epic", "beaker"], delay_s=0)
+    assert list(src.fetch(since=None)) == []
+    assert detail.call_count == 2
+    assert src.target_outcomes()[WELLSTAR_KEY] == RateLimitHit(label="Wellstar")
+
+
+@respx.mock
+def test_clean_site_is_reported_without_a_hit() -> None:
+    _mock_wellstar()
+    src = WorkdaySource([WELLSTAR], ["epic"], delay_s=0)
+    list(src.fetch(since=None))
+    assert src.target_outcomes() == {WELLSTAR_KEY: None}
+
+
+@respx.mock
+def test_paused_site_is_skipped_with_a_progress_line(caplog: pytest.LogCaptureFixture) -> None:
+    choa = respx.post(
+        "https://choa.wd12.myworkdayjobs.com/wday/cxs/choa/externalcareers/jobs"
+    ).mock(return_value=httpx.Response(200, json={"total": 0, "jobPostings": []}))
+    _mock_wellstar()
+    until = datetime.now(UTC) + timedelta(hours=2)
+
+    src = WorkdaySource(
+        ["Choa | https://choa.wd12.myworkdayjobs.com/externalcareers", WELLSTAR],
+        ["epic"],
+        delay_s=0,
+    )
+    src.skip_targets({"choa.wd12.myworkdayjobs.com/externalcareers": until})
+    with caplog.at_level(logging.INFO, logger="shortlist.sources.ats.workday"):
+        out = list(src.fetch(since=None))
+
+    assert choa.call_count == 0
+    assert len(out) == 3
+    progress = [r.getMessage() for r in caplog.records if getattr(r, "progress", False)]
+    assert f"workday: Choa paused until {clock(until)} (rate limited); skipping" in progress
+    assert "choa.wd12.myworkdayjobs.com/externalcareers" not in src.target_outcomes()

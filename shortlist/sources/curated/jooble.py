@@ -3,7 +3,8 @@
 API: https://jooblehelpcenter.freshdesk.com/en/support/solutions/articles/60001448238-rest-api-documentation
 The key is read from the JOOBLE_API_KEY environment variable unless passed.
 A free key allows 100 requests a day (reset at midnight UTC); past that the API
-answers 429, so the run stops there and keeps what it already collected.
+answers 429, so the run stops there, keeps what it already collected, and
+reports the source for a pause until the quota resets.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from pydantic import HttpUrl
 from shortlist import places
 from shortlist.models import RawJob
 from shortlist.sources._comp import parse_comp_from_text
+from shortlist.sources._ratelimit import RateLimitHit, next_utc_midnight, retry_after
 from shortlist.sources.base import Source
 
 logger = logging.getLogger(__name__)
@@ -79,7 +81,9 @@ def parse_results(payload: dict[str, Any], *, remote: bool = False) -> list[RawJ
 
 
 class _StopRun(Exception):
-    pass
+    def __init__(self, reason: str, hit: RateLimitHit | None = None) -> None:
+        super().__init__(reason)
+        self.hit = hit  # set when the daily quota ran out
 
 
 class JoobleSource(Source):
@@ -103,10 +107,14 @@ class JoobleSource(Source):
         self._max_pages = max_pages
         self._api_key = api_key
         self._client = httpx.Client(timeout=timeout)
+        self._outcomes: dict[str, RateLimitHit | None] = {}  # "" is the whole source
 
     def __del__(self) -> None:
         with contextlib.suppress(Exception):
             self._client.close()
+
+    def target_outcomes(self) -> dict[str, RateLimitHit | None]:
+        return dict(self._outcomes)
 
     def search_bodies(self) -> list[dict[str, Any]]:
         """Request bodies (page 1) for every query in every location."""
@@ -138,6 +146,10 @@ class JoobleSource(Source):
                 out.extend(self._search(key, body, remote=remote))
         except _StopRun as e:
             logger.warning("jooble: %s; stopping with %d jobs", e, len(out))
+            if e.hit:
+                self._outcomes[""] = e.hit
+        else:
+            self._outcomes[""] = None
         return out
 
     def _search(self, key: str, body: dict[str, Any], *, remote: bool) -> list[RawJob]:
@@ -145,6 +157,9 @@ class JoobleSource(Source):
         for page in range(1, self._max_pages + 1):
             try:
                 resp = self._client.post(_API.format(key=key), json={**body, "page": page})
+                if resp.status_code == 429:
+                    hit = RateLimitHit(retry_after=retry_after(resp), until=next_utc_midnight())
+                    raise _StopRun(_STOP_STATUSES[429], hit)
                 if resp.status_code in _STOP_STATUSES:
                     raise _StopRun(_STOP_STATUSES[resp.status_code])
                 resp.raise_for_status()
