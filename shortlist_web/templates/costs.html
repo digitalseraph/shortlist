@@ -88,7 +88,7 @@
   <thead>
     <tr>
       <th scope="col">Person</th>
-      {% for _key, label in features %}<th scope="col" class="num">{{ label }}</th>{% endfor %}
+      {% for _key, label in features %}<th scope="col" class="num hide-sm">{{ label }}</th>{% endfor %}
       <th scope="col" class="num">Total</th>
     </tr>
   </thead>
@@ -96,12 +96,12 @@
     {% for prof, totals, total in everyone %}
     <tr>
       <th scope="row">{{ prof.display_name }}</th>
-      {% for key_name, _label in features %}<td class="num">{{ (totals[key_name].cost if totals else 0) | usd }}</td>{% endfor %}
+      {% for key_name, _label in features %}<td class="num hide-sm">{{ (totals[key_name].cost if totals else 0) | usd }}</td>{% endfor %}
       <td class="num">{{ total | usd }}</td>
     </tr>
     {% endfor %}
   </tbody>
-  <tfoot><tr><th scope="row">Combined</th>{% for _f in features %}<td></td>{% endfor %}<td class="num">{{ everyone_sum | usd }}</td></tr></tfoot>
+  <tfoot><tr><th scope="row">Combined</th>{% for _f in features %}<td class="hide-sm"></td>{% endfor %}<td class="num">{{ everyone_sum | usd }}</td></tr></tfoot>
 </table>
 </div>
 
@@ -109,8 +109,9 @@
 <details class="cost-details">
   <summary>Run by run, for whoever set up Shortlist</summary>
   {% if by_model %}
-  <h3>By model</h3>
-  <div class="table-wrap">
+  <h3 id="by-model">By model</h3>
+  {# Wide on phones: focusable so the table can be scrolled with keys. #}
+  <div class="table-wrap" tabindex="0" role="region" aria-labelledby="by-model">
   <table>
     <thead><tr><th scope="col">Model</th><th scope="col" class="num">Runs</th><th scope="col" class="num">Cost</th><th scope="col" class="num">Tokens in</th><th scope="col" class="num">Tokens out</th></tr></thead>
     <tbody>
@@ -122,8 +123,8 @@
   </div>
   {% endif %}
   {% if rank_runs %}
-  <h3>Recent scoring runs</h3>
-  <div class="table-wrap">
+  <h3 id="recent-scoring">Recent scoring runs</h3>
+  <div class="table-wrap" tabindex="0" role="region" aria-labelledby="recent-scoring">
   <table>
     <thead><tr><th scope="col">Started</th><th scope="col">Model</th><th scope="col" class="num">Jobs</th><th scope="col" class="num">Cost</th><th scope="col" class="num">Tokens in / out</th></tr></thead>
     <tbody>
@@ -135,8 +136,8 @@
   </div>
   {% endif %}
   {% if tailor_rows %}
-  <h3>Recent tailoring</h3>
-  <div class="table-wrap">
+  <h3 id="recent-tailoring">Recent tailoring</h3>
+  <div class="table-wrap" tabindex="0" role="region" aria-labelledby="recent-tailoring">
   <table>
     <thead><tr><th scope="col">When</th><th scope="col">Job</th><th scope="col" class="num">Cost</th><th scope="col" class="num">Tokens in / out</th></tr></thead>
     <tbody>

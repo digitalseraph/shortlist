@@ -714,7 +714,7 @@ h2.cost-label { margin: 0; font-size: var(--text-sm); font-weight: 600; color: v
 .cost-explain { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-7); }
 .cost-explain h3 { margin: var(--space-2) 0 var(--space-1); font-size: var(--text-sm); }
 .cost-explain ul { margin: 0; }
-tfoot th, tfoot td { font-weight: 700; border-top: 1px solid var(--line-strong); border-bottom: 0; }
+tfoot th, tfoot td { font-weight: 700; border-top: 2px solid var(--line-strong); border-bottom: 0; }
 tbody th { font-weight: 400; }
 .cost-details { margin-top: var(--space-6); }
 .cost-details h3 { margin-top: var(--space-4); }
