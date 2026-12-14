@@ -155,5 +155,5 @@
   // Links to #shared (the getting-started AI step) open the collapsed section.
   if (location.hash === "#shared") document.getElementById("shared").open = true;
 </script>
-<script src="/static/settings.js" defer></script>
+<script src="{{ static_url('settings.js') }}" defer></script>
 {% endblock %}

@@ -154,3 +154,10 @@ def test_pages_do_not_name_the_ai_vendor(
     # Config values like ANTHROPIC_API_KEY may appear; the vendor's names may not.
     assert "Claude" not in page
     assert "Anthropic" not in page
+
+
+def test_stylesheet_link_carries_the_file_version(client: TestClient) -> None:
+    page = client.get("/p/sam/").text
+    version = client.app.state.static_versions["style.css"]  # type: ignore[attr-defined]
+    assert f'href="/static/style.css?v={version}"' in page
+    assert client.get(f"/static/style.css?v={version}").status_code == 200

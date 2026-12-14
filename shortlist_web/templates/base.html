@@ -4,11 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Shortlist{% endblock %}</title>
-  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="{{ static_url('favicon.svg') }}" type="image/svg+xml">
+  {# Unversioned on purpose: a preload only counts when its URL matches the
+     one style.css asks for, and the stylesheet names its fonts without a version. #}
   <link rel="preload" href="/static/fonts/AtkinsonHyperlegibleNext-Regular.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="{{ static_url('style.css') }}">
   <script>document.documentElement.classList.add("js");</script>
-  <script src="/static/htmx.min.js"></script>
+  <script src="{{ static_url('htmx.min.js') }}"></script>
   <script>
     // HTMX 2.x by default refuses to swap 4xx/5xx responses, so error toasts
     // disappear silently. Tell it to swap on any HTTP error so the user sees

@@ -16,13 +16,15 @@ from markupsafe import Markup
 from shortlist import onboarding, paths, profiles, state
 from shortlist.profiles import Profile
 from shortlist.store.db import transition_status, update_application
-from shortlist_web import activity
+from shortlist_web import activity, static_urls
 
 
 def get_env(request: Request) -> Environment:
     templates_dir: Path = request.app.state.templates_dir
     env = Environment(loader=FileSystemLoader(str(templates_dir)), autoescape=True)
     env.globals["highlighted"] = highlighted
+    known: dict[str, str] = getattr(request.app.state, "static_versions", {})
+    env.globals["static_url"] = lambda name: static_urls.url(name, known)
     env.filters["ago"] = ago
     env.filters["when"] = activity.friendly_time
     return env
