@@ -1,26 +1,37 @@
 {% extends "base.html" %}
 {% block title %}Logs - {{ active.display_name }} - Shortlist{% endblock %}
 {% block content %}
-<h1>Logs - {{ active.display_name }}</h1>
-<p class="dim small">Past fetch, rank and tailor runs, newest first. Times are UTC.</p>
+<div class="page-head">
+  <div>
+    <h1>Logs</h1>
+    <p class="lead">Every job search, scoring and tailoring run for {{ active.display_name }}, newest first. Open one to see each step.</p>
+  </div>
+</div>
 
 {% if not history %}
-<p>No runs yet. Press Find new jobs on the <a href="/p/{{ active.slug }}/">Jobs</a> page to start one.</p>
-{% endif %}
-
-{% for run, lines in history %}
-<details{% if loop.first %} open{% endif %}>
-  <summary>
-    <strong>{{ run.kind }}</strong>
-    <span class="dim">{{ run.started_at }}</span>
-    - {{ run.status }}{% if run.summary %}: {{ run.summary }}{% endif %}
-  </summary>
-  {% if lines %}
-  <pre>{% for line in lines %}{{ line.at[11:19] }}  {% if line.level != "info" %}[{{ line.level }}] {% endif %}{{ line.message }}
+<div class="empty-state table-wrap">
+  <p>No runs yet. Press Find new jobs on the <a href="/p/{{ active.slug }}/">Jobs</a> page to start one.</p>
+</div>
+{% else %}
+<ol class="log-list">
+  {% for run in history %}
+  <li>
+    <details{% if loop.first %} open{% endif %}>
+      <summary>
+        <span class="log-kind">{{ run.kind }}</span>
+        <span class="badge state-{{ run.tone }}">{{ run.status }}</span>
+        <span class="log-when">{{ run.when }}</span>
+        {% if run.summary %}<span class="log-summary">{{ run.summary }}</span>{% endif %}
+      </summary>
+      {% if run.lines %}
+      <pre class="log-lines">{% for line in run.lines %}{{ line.clock }}  {% if line.level != "info" %}[{{ line.level }}] {% endif %}{{ line.message }}
 {% endfor %}</pre>
-  {% else %}
-  <p class="dim small">No lines recorded.</p>
-  {% endif %}
-</details>
-{% endfor %}
+      {% else %}
+      <p class="hint">No steps were recorded.</p>
+      {% endif %}
+    </details>
+  </li>
+  {% endfor %}
+</ol>
+{% endif %}
 {% endblock %}

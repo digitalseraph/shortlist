@@ -27,7 +27,8 @@ def test_logs_page_shows_runs_and_their_lines(client: TestClient) -> None:
 
     r = client.get("/p/sam/logs")
     assert r.status_code == 200
-    assert "fetched 0 jobs" in r.text
+    assert "Fetched 0 jobs." in r.text
+    assert "Job search" in r.text
     assert "fetch[linkedin]: starting…" in r.text
 
 
@@ -53,3 +54,18 @@ def test_logs_page_escapes_log_text(client: TestClient) -> None:
 def test_nav_links_to_logs(client: TestClient) -> None:
     profiles.create("sam", "Sam")
     assert 'href="/p/sam/logs"' in client.get("/p/sam/resume").text
+
+
+def test_logs_use_plain_words_for_kind_status_and_summary(client: TestClient) -> None:
+    prof = profiles.create("sam", "Sam")
+    run_id = runs.start(prof.db_path, "rank")
+    runs.finish(prof.db_path, run_id, "ok", "cosine_scored=7 llm_reranked=0 cost=$0.0000")
+    run_id = runs.start(prof.db_path, "tailor")
+    runs.finish(prof.db_path, run_id, "error", "rate limited")
+    page = client.get("/p/sam/logs").text
+    assert '<span class="log-kind">Scoring</span>' in page
+    assert "Scored 7 jobs." in page
+    assert "cosine_scored" not in page
+    assert '<span class="badge state-error">Failed</span>' in page
+    assert '<span class="badge state-on">Done</span>' in page
+    assert '<span class="log-when">today at' in page
