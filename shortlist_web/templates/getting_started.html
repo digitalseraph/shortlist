@@ -1,14 +1,16 @@
 {% extends "base.html" %}
 {% from "_steps.html" import step_item %}
 {% block title %}Getting started - {{ active.display_name }} - Shortlist{% endblock %}
-{% block content %}
-{% set base = "/p/" ~ active.slug %}
+{% block head %}
 <div class="page-head">
   <div>
     <h1>Getting started, {{ active.display_name }}</h1>
     <p class="lead">Six steps. Most people finish in about 15 minutes, plus waiting for the first search.</p>
   </div>
 </div>
+{% endblock %}
+{% block content %}
+{% set base = "/p/" ~ active.slug %}
 
 <div id="checklist"
      hx-get="{{ base }}/start" hx-select="#checklist" hx-target="this" hx-swap="outerHTML"

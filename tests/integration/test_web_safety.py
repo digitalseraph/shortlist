@@ -86,7 +86,7 @@ def test_htmx_is_served_locally_not_from_a_cdn(client: TestClient) -> None:
     assert 'version:"2.0.4"' in js.text
     page = client.get("/p/david/").text
     assert "unpkg.com" not in page
-    assert '<script src="/static/htmx.min.js"></script>' in page
+    assert '<script src="/static/htmx.min.js?v=' in page
 
 
 def test_toast_is_a_live_region_and_switcher_has_a_label(client: TestClient) -> None:

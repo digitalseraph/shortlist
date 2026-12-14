@@ -1,47 +1,54 @@
 {% extends "base.html" %}
 {% from "_macros.html" import score %}
+{% from "_icons.html" import icon %}
 {% block title %}{{ job.title }} at {{ job.company }} - {{ active.display_name }} - Shortlist{% endblock %}
+{% block head %}
+<a class="back-link" href="{{ back_href }}">Back to jobs</a>
+<div class="job-head">
+  <div class="score-big"><span class="visually-hidden">Match score </span>{{ score(job.score, fits) }}</div>
+  <div>
+    <h1>{{ job.title }}</h1>
+    <p class="meta">
+      <span>{{ job.company }}</span>
+      {% if job.location %}<span>{{ job.location }}</span>{% endif %}
+      {% if pay %}<span>{{ pay }}</span>{% endif %}
+      {% if job.posted_at %}<span>Posted <time datetime="{{ job.posted_at.isoformat() }}">{{ job.posted_at | ago }}</time></span>{% endif %}
+    </p>
+    {% if flags %}<p class="flags">{% for f in flags %}<span class="flag flag-{{ f.kind }}">{{ f.label }}</span>{% endfor %}</p>{% endif %}
+  </div>
+</div>
+{% endblock %}
 {% block content %}
 {% set base = "/p/" ~ active.slug %}
-<div class="job-detail">
-  <a class="back-link" href="{{ back_href }}">Back to jobs</a>
-  <div class="job-head">
-    <div class="score-big"><span class="visually-hidden">Match score </span>{{ score(job.score, fits) }}</div>
-    <div>
-      <h1>{{ job.title }}</h1>
-      <p class="meta">
-        <span>{{ job.company }}</span>
-        {% if job.location %}<span>{{ job.location }}</span>{% endif %}
-        {% if pay %}<span>{{ pay }}</span>{% endif %}
-        {% if job.posted_at %}<span>Posted <time datetime="{{ job.posted_at.isoformat() }}">{{ job.posted_at | ago }}</time></span>{% endif %}
-      </p>
-    </div>
+<div class="job-detail job-layout">
+  <div class="job-main">
+    {% if not fits %}<p class="step-note">This job doesn't match your preferences, so the Jobs list hides it.</p>{% endif %}
+    <div class="panel panel-pad">{% include "_materials.html" %}</div>
+    <section class="panel panel-pad" aria-labelledby="jd-title">
+      <h2 id="jd-title" class="panel-title">Job description</h2>
+      <div class="jd-body">{{ description_html }}</div>
+    </section>
+    <div class="panel panel-pad">{% include "_study.html" %}</div>
   </div>
-  {% if flags %}<p class="flags">{% for f in flags %}<span class="flag flag-{{ f.kind }}">{{ f.label }}</span>{% endfor %}</p>{% endif %}
-  {% if not fits %}<p class="muted">This job doesn't match your preferences, so the Jobs list hides it.</p>{% endif %}
 
-  <div class="job-actions">
-    <a class="btn" href="{{ job.url }}" target="_blank" rel="noopener">View posting<span class="visually-hidden"> (opens in a new tab)</span></a>
-    <form method="post" action="{{ base }}/track/{{ job.id }}" class="track-form">
-      <span class="status-now" id="status-now">Status now: <span class="badge status-{{ job.status }}">{{ job.status | capitalize }}</span></span>
-      {% if allowed_next %}
-      <label class="visually-hidden" for="status-select">Update status</label>
-      <select id="status-select" name="status" required aria-describedby="status-now{% if error %} status-error{% endif %}"{% if error %} aria-invalid="true"{% endif %}>
-        <option value="" selected disabled>Move to…</option>
-        {% for s in allowed_next %}<option value="{{ s }}">{{ s | capitalize }}</option>{% endfor %}
-      </select>
-      <button type="submit">Save status</button>
-      {% endif %}
-    </form>
-  </div>
-  {% if error %}<p class="error" id="status-error" role="alert">{{ error }}</p>{% endif %}
-
-  {% include "_materials.html" %}
-
-  <h2>Job description</h2>
-  <div class="jd-body">{{ description_html }}</div>
-
-  {% include "_study.html" %}
+  <aside class="job-side" aria-label="This job">
+    <section class="panel panel-pad job-actions" aria-labelledby="track-title">
+      <h2 id="track-title">Track this job</h2>
+      <form method="post" action="{{ base }}/track/{{ job.id }}" class="track-form">
+        <span class="status-now" id="status-now">Status now: <span class="badge status-{{ job.status }}">{{ job.status | capitalize }}</span></span>
+        {% if allowed_next %}
+        <label class="visually-hidden" for="status-select">Update status</label>
+        <select id="status-select" name="status" required aria-describedby="status-now{% if error %} status-error{% endif %}"{% if error %} aria-invalid="true"{% endif %}>
+          <option value="" selected disabled>Move to…</option>
+          {% for s in allowed_next %}<option value="{{ s }}">{{ s | capitalize }}</option>{% endfor %}
+        </select>
+        <button type="submit">Save status</button>
+        {% endif %}
+      </form>
+      {% if error %}<p class="error" id="status-error" role="alert">{{ error }}</p>{% endif %}
+      <a class="btn btn-wide" href="{{ job.url }}" target="_blank" rel="noopener">{{ icon("external-link", 18) }}View posting<span class="visually-hidden"> (opens in a new tab)</span></a>
+    </section>
+  </aside>
 </div>
 <p id="copy-status" class="visually-hidden" role="status"></p>
 <script>

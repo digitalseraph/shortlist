@@ -1,13 +1,16 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Applications - {{ active.display_name }} - Shortlist{% endblock %}
-{% block content %}
-{% set base = "/p/" ~ active.slug %}
+{% block head %}
 <div class="page-head">
   <div>
     <h1>Applications</h1>
     <p class="lead">Move a card when something changes. Drag it, or use Move to.</p>
   </div>
 </div>
+{% endblock %}
+{% block content %}
+{% set base = "/p/" ~ active.slug %}
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 <div class="kanban">
   {% for col in columns %}
@@ -39,5 +42,5 @@
 </div>
 <script id="kanban-graph" type="application/json">{{ allowed | tojson }}</script>
 <script>const KANBAN_SLUG = {{ active.slug | tojson }};</script>
-<script src="/static/kanban.js"></script>
+<script src="{{ static_url('kanban.js') }}"></script>
 {% endblock %}

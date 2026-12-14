@@ -53,9 +53,15 @@
 </div>
 {% endmacro %}
 
+{% block head %}
+<div class="page-head">
+  <div>
+    <h1>Preferences</h1>
+    <p class="lead">What {{ active.display_name }} is looking for and where. Jobs that miss these are hidden on the Jobs page.</p>
+  </div>
+</div>
+{% endblock %}
 {% block content %}
-<h1>Preferences</h1>
-<p class="muted">What {{ active.display_name }} is looking for and where. Jobs that miss these are hidden on the Jobs page.</p>
 {% if note %}<p class="toast tone-success" role="status">{{ note }}</p>{% endif %}
 
 <section class="settings-section">
@@ -81,12 +87,12 @@
     </fieldset>
     <p class="hint">Companies, searches, feeds and which sources run are on the
       <a href="/p/{{ active.slug }}/sources">Sources</a> page.</p>
-    <div><button type="submit" class="btn-primary">Save preferences</button></div>
+    <div class="save-bar"><button type="submit" class="btn-primary">Save preferences</button></div>
   </form>
 </section>
 
 {% if suggested_titles %}
-<section class="settings-section">
+<section class="settings-section panel panel-pad">
   <h2>Suggested titles</h2>
   <p class="hint">From jobs you acted on, and jobs kept only because their description matched. Add one to match it by title.</p>
   <ul class="suggested-titles">
@@ -102,14 +108,14 @@
 </section>
 {% endif %}
 
-<details class="settings-section" id="shared"{% if config_errors %} open{% endif %}>
+<details class="settings-section panel" id="shared"{% if config_errors %} open{% endif %}>
   <summary>Shared settings (for whoever set up Shortlist)</summary>
   <p class="hint">These apply to everyone. The API key itself is never stored here, only the name of the environment variable that holds it.</p>
   {{ form_error(config_errors) }}
   <form method="post" action="/p/{{ active.slug }}/settings/config/form{% if from_start %}?from=start{% endif %}" class="settings-form">
     {% if from_start %}<input type="hidden" name="next" value="start">{% endif %}
     <fieldset>
-      <legend>Anthropic and budget</legend>
+      <legend>AI and budget</legend>
       {{ text_field(config_values, config_errors, "key_env_var", "API key environment variable", "The name of the variable, like ANTHROPIC_API_KEY. Never the key itself.") }}
       {{ text_field(config_values, config_errors, "daily_usd", "Daily budget (USD)", "Paid AI features pause once today's spend reaches this. 0 means no limit.", "decimal") }}
       {{ text_field(config_values, config_errors, "monthly_usd", "Monthly budget (USD)", "The same, for the calendar month. 0 means no limit.", "decimal") }}
@@ -130,7 +136,7 @@
   </form>
 </details>
 
-<details class="settings-section" {% if (config_error or prefs_error) and not from_start %}open{% endif %}>
+<details class="settings-section panel" {% if (config_error or prefs_error) and not from_start %}open{% endif %}>
   <summary>Advanced: edit YAML</summary>
 
   <h2 id="yaml-config">Shared config</h2>
@@ -155,5 +161,5 @@
   // Links to #shared (the getting-started AI step) open the collapsed section.
   if (location.hash === "#shared") document.getElementById("shared").open = true;
 </script>
-<script src="/static/settings.js" defer></script>
+<script src="{{ static_url('settings.js') }}" defer></script>
 {% endblock %}

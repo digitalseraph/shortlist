@@ -1,19 +1,21 @@
 {% extends "base.html" %}
 {% block title %}Resume - {{ active.display_name }} - Shortlist{% endblock %}
-{% block content %}
-{% set base = "/p/" ~ active.slug ~ "/resume" %}
-{% set start_q = "?from=start" if from_start else "" %}
+{% block head %}
 <div class="page-head">
   <div>
     <h1>Resume</h1>
     <p class="lead">Shortlist compares every job to the resume marked in use, and tailoring starts from it.</p>
   </div>
 </div>
+{% endblock %}
+{% block content %}
+{% set base = "/p/" ~ active.slug ~ "/resume" %}
+{% set start_q = "?from=start" if from_start else "" %}
 {% if note %}<p class="toast tone-success" role="status">{{ note }}</p>{% endif %}
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 
 <div class="resume-layout">
-  <section class="resume-list" aria-labelledby="resumes-title">
+  <section class="resume-list panel" aria-labelledby="resumes-title">
     <h2 id="resumes-title">Your resumes</h2>
     {% if resumes %}
     <ul>
@@ -43,7 +45,7 @@
     {% endif %}
   </section>
 
-  <section class="resume-editor" aria-labelledby="editor-title">
+  <section class="resume-editor panel" aria-labelledby="editor-title">
     <h2 id="editor-title">Editing {{ resume }}{% if resume == active.active_resume %} <span class="badge status-applied">In use</span>{% endif %}</h2>
 
     {% if confirm_delete and resume != "main" and resume != active.active_resume %}

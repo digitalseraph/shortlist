@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Costs - {{ active.display_name }} - Shortlist{% endblock %}
 {% macro budget_card(line, title, period, noun) %}
 <div class="cost-card">
@@ -15,13 +16,15 @@
   {% endif %}
 </div>
 {% endmacro %}
-{% block content %}
+{% block head %}
 <div class="page-head">
   <div>
     <h1>Costs</h1>
     <p class="lead">What paid AI features have cost, and how much of the budget is left. Finding jobs and scoring them never cost anything.</p>
   </div>
 </div>
+{% endblock %}
+{% block content %}
 
 <section class="cost-summary" aria-label="Budget and AI key">
   {{ budget_card(today, "Left today", "daily", "today") }}
@@ -46,8 +49,10 @@
 
 <h2>Spending for {{ active.display_name }}</h2>
 {% if not paid_uses %}
-<div class="empty-state table-wrap">
-  <p><strong>No paid AI calls yet.</strong></p>
+<div class="empty-state panel">
+  {{ icon("receipt", 40, "empty-icon") }}
+  <h3>No paid AI calls yet</h3>
+  <p>Finding and scoring jobs is free. These features cost a little each time:</p>
   <div class="cost-explain">
     <div>
       <h3>Costs a little</h3>

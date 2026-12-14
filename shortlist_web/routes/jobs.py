@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from starlette.responses import Response
 
 from shortlist import budget, paths
-from shortlist.config import Prefs, load_config, load_prefs
+from shortlist.config import load_config
 from shortlist.job_flags import job_flags
 from shortlist.models import Job
 from shortlist.profiles import Profile
@@ -26,10 +26,12 @@ from shortlist.tracker.state import InvalidStatusTransitionError, allowed_next
 from shortlist_tui.data import JobRow, list_job_rows
 from shortlist_tui.data import _format_comp as format_comp
 from shortlist_web.routes._shared import (
+    DEFAULT_MAX_AGE,
     apply_status,
     get_env,
     in_status_order,
     page_context,
+    prefs_or_none,
     profile_dep,
     safe_description,
 )
@@ -69,15 +71,6 @@ def _sort_rows(rows: list[JobRow], sort: str, direction: str) -> list[JobRow]:
 
 
 _MAX_AGE_CHOICES = (7, 30, 90, 365, 0)  # 0 = "all"
-_DEFAULT_MAX_AGE = 365
-
-
-def _prefs_or_none(profile: Profile) -> Prefs | None:
-    """The person's prefs, or None (show everything) if prefs.yaml won't load."""
-    try:
-        return load_prefs(profile.prefs_path)
-    except (OSError, ValueError, yaml.YAMLError):  # ValidationError is a ValueError
-        return None
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -86,7 +79,7 @@ def job_list(
     profile: Profile = Depends(profile_dep),
     q: str | None = None,
     min_score: int = 0,
-    max_age_days: int = _DEFAULT_MAX_AGE,
+    max_age_days: int = DEFAULT_MAX_AGE,
     remote_only: bool = False,
     show_unfit: bool = False,
     sort: str = "score",
@@ -97,12 +90,12 @@ def job_list(
     if dir not in ("asc", "desc"):
         dir = "desc"
     if max_age_days not in _MAX_AGE_CHOICES:
-        max_age_days = _DEFAULT_MAX_AGE
+        max_age_days = DEFAULT_MAX_AGE
     rows = list_job_rows(
         profile.db_path,
         min_score=min_score if min_score else None,
         max_age_days=max_age_days if max_age_days else None,
-        prefs=_prefs_or_none(profile),
+        prefs=prefs_or_none(profile),
     )
     if q:
         ql = q.lower()
@@ -126,7 +119,7 @@ def job_list(
         remote_only=remote_only,
         show_unfit=show_unfit,
         unfit_count=unfit_count,
-        filtered=bool(q or min_score or remote_only or max_age_days != _DEFAULT_MAX_AGE),
+        filtered=bool(q or min_score or remote_only or max_age_days != DEFAULT_MAX_AGE),
         sort=sort,
         dir=dir,
     )
@@ -234,7 +227,7 @@ def _render_detail(
     request: Request, profile: Profile, job_id: int, *, error: str = "", code: int = 200
 ) -> HTMLResponse:
     job = _get_job(profile, job_id)
-    prefs = _prefs_or_none(profile)
+    prefs = prefs_or_none(profile)
     html = (
         get_env(request)
         .get_template("job_detail.html")

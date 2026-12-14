@@ -128,6 +128,22 @@ def test_place_search_without_search_places_needs_attention(prof: profiles.Profi
     assert "no search places" in step.detail
 
 
+def test_a_working_source_makes_the_step_done_despite_a_keyless_one(
+    prof: profiles.Profile,
+) -> None:
+    _prefs(prof, hn_enabled=True, adzuna_queries=["PACS"], search_locations=["Atlanta, GA"])
+    step = _progress(prof).step("sources")
+    assert step is not None and step.state == "done"
+    # The source without its key is still mentioned, as a note.
+    assert "needs a key" in step.detail
+
+
+def test_a_working_source_makes_setup_count_it(prof: profiles.Profile) -> None:
+    _ready(prof)
+    _prefs(prof, adzuna_queries=["PACS"], search_locations=["Atlanta, GA"])
+    assert _progress(prof).step("sources").done  # type: ignore[union-attr]
+
+
 def test_one_job_makes_fetch_done(prof: profiles.Profile) -> None:
     _ready(prof)
     assert _state(prof, "fetch") == "todo"

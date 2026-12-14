@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from datetime import UTC, datetime
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import nh3
@@ -14,15 +15,20 @@ from jinja2 import Environment, FileSystemLoader
 from markupsafe import Markup
 
 from shortlist import onboarding, paths, profiles, state
+from shortlist.config import Prefs, load_prefs
 from shortlist.profiles import Profile
+from shortlist.ranker.hard_filter import passes
+from shortlist.store import db as store_db
 from shortlist.store.db import transition_status, update_application
-from shortlist_web import activity
+from shortlist_web import activity, static_urls
 
 
 def get_env(request: Request) -> Environment:
     templates_dir: Path = request.app.state.templates_dir
     env = Environment(loader=FileSystemLoader(str(templates_dir)), autoescape=True)
     env.globals["highlighted"] = highlighted
+    known: dict[str, str] = getattr(request.app.state, "static_versions", {})
+    env.globals["static_url"] = lambda name: static_urls.url(name, known)
     env.filters["ago"] = ago
     env.filters["when"] = activity.friendly_time
     return env
@@ -162,6 +168,7 @@ def page_context(request: Request, profile: Profile, **extra: object) -> dict[st
     return {
         "request": request,
         "active": profile,
+        "counts": nav_counts(profile),
         "all_profiles": profiles.list_profiles(),
         "switch_suffix": suffix,
         "section": section,
@@ -171,6 +178,43 @@ def page_context(request: Request, profile: Profile, **extra: object) -> dict[st
         "step": setup.step(step_key) if from_start and step_key else None,
         **extra,
     }
+
+
+# The Jobs list's default "Posted within" window, in days.
+DEFAULT_MAX_AGE = 365
+# Applications still in play: the Applications count in the sidebar.
+OPEN_APPLICATION_STATUSES = ("applied", "screen", "interview", "offer")
+_NEW_DAYS = 7
+
+
+def prefs_or_none(profile: Profile) -> Prefs | None:
+    """The person's prefs, or None (show everything) if prefs.yaml won't load."""
+    try:
+        return load_prefs(profile.prefs_path)
+    except (OSError, ValueError, yaml.YAMLError):  # ValidationError is a ValueError
+        return None
+
+
+@dataclass(frozen=True)
+class NavCounts:
+    fits: int  # jobs the Jobs list shows with its default filters
+    new_this_week: int  # of those, posted in the last week
+    applications: int  # jobs applied to and still in play
+
+
+def nav_counts(profile: Profile) -> NavCounts:
+    """The numbers beside Jobs and Applications in the sidebar. One query each."""
+    prefs = prefs_or_none(profile)
+    jobs = store_db.list_jobs(profile.db_path, max_age_days=DEFAULT_MAX_AGE)
+    fitting = [j for j in jobs if prefs is None or passes(j, prefs)]
+    week_ago = datetime.now(UTC) - timedelta(days=_NEW_DAYS)
+    new = sum(
+        j.posted_at is not None
+        and (j.posted_at if j.posted_at.tzinfo else j.posted_at.replace(tzinfo=UTC)) >= week_ago
+        for j in fitting
+    )
+    applications = store_db.count_in_status(profile.db_path, OPEN_APPLICATION_STATUSES)
+    return NavCounts(fits=len(fitting), new_this_week=new, applications=applications)
 
 
 # Which sidebar link a path belongs to; a job's detail page is part of Jobs.

@@ -1,20 +1,24 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}People - Shortlist{% endblock %}
-{% block content %}
+{% block head %}
 <div class="page-head">
   <div>
     <h1>People</h1>
     <p class="lead">Each person has their own resume, jobs and applications.</p>
   </div>
-  <div class="page-actions"><a class="btn btn-primary" href="/profiles/new">Add a person</a></div>
+  <div class="page-actions"><a class="btn btn-primary" href="/profiles/new">{{ icon("user-plus", 18) }}Add a person</a></div>
 </div>
+{% endblock %}
+{% block content %}
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-<ul class="profile-list">
+<ul class="profile-list panel">
   {% for p in profiles %}
   <li>
     <div class="profile-row">
+      <span class="avatar" aria-hidden="true">{{ (p.display_name.split() | map("first") | list)[:2] | join | upper }}</span>
       <a class="profile-name" href="/p/{{ p.slug }}/">{{ p.display_name }}</a>
-      <a href="/p/{{ p.slug }}/">Open jobs<span class="visually-hidden"> for {{ p.display_name }}</span></a>
+      <a class="btn btn-small" href="/p/{{ p.slug }}/">Open jobs<span class="visually-hidden"> for {{ p.display_name }}</span></a>
     </div>
     <details class="profile-delete">
       <summary>Delete<span class="visually-hidden"> {{ p.display_name }}</span></summary>

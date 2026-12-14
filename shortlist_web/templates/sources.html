@@ -1,13 +1,15 @@
 {% extends "base.html" %}
 {% block title %}Sources - {{ active.display_name }} - Shortlist{% endblock %}
 {% set state_label = {"on": "On", "setup": "Needs setup", "off": "Off"} %}
-{% block content %}
+{% block head %}
 <div class="page-head">
   <div>
     <h1>Sources</h1>
     <p class="lead">Choose where Find new jobs looks. A source runs when it's on and has something to search. Switching one off keeps what you typed. Search places are set on <a href="/p/{{ active.slug }}/settings#where">Preferences</a>.</p>
   </div>
 </div>
+{% endblock %}
+{% block content %}
 {% if note %}<p class="toast tone-success" role="status">{{ note }}</p>{% endif %}
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 

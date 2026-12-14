@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.responses import PlainTextResponse, RedirectResponse, Response
 
 from shortlist import profiles
-from shortlist_web import request_guard
+from shortlist_web import request_guard, static_urls
 from shortlist_web.routes import (
     actions,
     applications,
@@ -53,6 +53,8 @@ def create_app(extra_hosts: Iterable[str] = ()) -> FastAPI:
     # Make resolved paths available to routes
     app.state.templates_dir = templates_dir
     app.state.static_dir = static_dir
+    # Hashed once here, so templates can version their asset URLs for free.
+    app.state.static_versions = static_urls.versions(static_dir)
 
     app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
 
