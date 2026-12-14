@@ -109,7 +109,7 @@
   <form method="post" action="/p/{{ active.slug }}/settings/config/form{% if from_start %}?from=start{% endif %}" class="settings-form">
     {% if from_start %}<input type="hidden" name="next" value="start">{% endif %}
     <fieldset>
-      <legend>Anthropic and budget</legend>
+      <legend>AI and budget</legend>
       {{ text_field(config_values, config_errors, "key_env_var", "API key environment variable", "The name of the variable, like ANTHROPIC_API_KEY. Never the key itself.") }}
       {{ text_field(config_values, config_errors, "daily_usd", "Daily budget (USD)", "Paid AI features pause once today's spend reaches this. 0 means no limit.", "decimal") }}
       {{ text_field(config_values, config_errors, "monthly_usd", "Monthly budget (USD)", "The same, for the calendar month. 0 means no limit.", "decimal") }}

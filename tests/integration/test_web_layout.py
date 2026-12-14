@@ -143,3 +143,14 @@ def test_static_font_and_license_are_served(client: TestClient) -> None:
     font = client.get("/static/fonts/AtkinsonHyperlegibleNext-Regular.woff2")
     assert font.status_code == 200
     assert client.get("/static/fonts/OFL.txt").status_code == 200
+
+
+@pytest.mark.parametrize("path", [*PAGES, "/p/sam/start"])
+def test_pages_do_not_name_the_ai_vendor(
+    client: TestClient, prof: profiles.Profile, path: str
+) -> None:
+    _job(prof, "1", "PACS Administrator", 80)
+    page = client.get(path).text
+    # Config values like ANTHROPIC_API_KEY may appear; the vendor's names may not.
+    assert "Claude" not in page
+    assert "Anthropic" not in page
