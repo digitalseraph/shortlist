@@ -1,27 +1,38 @@
-"""Cost dashboard: aggregates rank, tailor and study list spend from SQLite."""
+"""Costs: paid AI spend per person and feature, budget left, and whether the key is set."""
 
 from __future__ import annotations
 
+import os
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+import yaml
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
-from jinja2 import Environment, FileSystemLoader
+from jinja2 import Environment
 
-from shortlist import profiles
+from shortlist import budget, paths, profiles
+from shortlist.config import AnthropicConfig, BudgetConfig, load_config
 from shortlist.profiles import Profile
 from shortlist.store import db as store_db
-from shortlist_web.routes._shared import page_context, profile_dep
+from shortlist_web.routes._shared import get_env, page_context, profile_dep
 
 router = APIRouter()
 
 
 def _get_env(request: Request) -> Environment:
-    templates_dir: Path = request.app.state.templates_dir
-    return Environment(loader=FileSystemLoader(str(templates_dir)), autoescape=True)
+    env = get_env(request)
+    env.filters["usd"] = usd
+    return env
+
+
+def usd(amount: float) -> str:
+    """Dollars for people: cents, unless the amount is too small to show in cents."""
+    if 0 < amount < 0.01:
+        return f"${amount:.4f}"
+    return f"${amount:.2f}"
 
 
 @dataclass(frozen=True)
@@ -68,28 +79,9 @@ _STUDY_TOTAL_SQL = (
 
 
 def _aggregate(db_path: Path) -> dict[str, object]:
+    """Run-by-run detail for the operator: recent runs and totals by model."""
     with store_db.connect(db_path) as conn:
         conn.row_factory = sqlite3.Row
-
-        rank_total = conn.execute(
-            "SELECT COALESCE(SUM(cost_usd), 0) AS cost, "
-            "       COALESCE(SUM(tokens_in), 0) AS tin, "
-            "       COALESCE(SUM(tokens_out), 0) AS tout, "
-            "       COUNT(*) AS n "
-            "FROM scoring_runs"
-        ).fetchone()
-
-        tailor_total = conn.execute(
-            "SELECT COALESCE(SUM(cost_usd), 0) AS cost, "
-            "       COALESCE(SUM(tokens_in), 0) AS tin, "
-            "       COALESCE(SUM(tokens_out), 0) AS tout, "
-            "       COUNT(*) AS n "
-            "FROM tailor_outputs"
-        ).fetchone()
-
-        # Study lists are replaced on redo, so their spend is summed from the
-        # event log, which keeps one row per call.
-        study_total = conn.execute(_STUDY_TOTAL_SQL).fetchone()
 
         rank_runs = [
             RunRow(
@@ -139,72 +131,124 @@ def _aggregate(db_path: Path) -> dict[str, object]:
             ).fetchall()
         ]
 
-    rank_cost = rank_total["cost"] or 0.0
-    tailor_cost = tailor_total["cost"] or 0.0
-    study_cost = study_total["cost"] or 0.0
     return {
-        "rank_total": {
-            "cost": rank_cost,
-            "tokens_in": rank_total["tin"] or 0,
-            "tokens_out": rank_total["tout"] or 0,
-            "n": rank_total["n"] or 0,
-        },
-        "tailor_total": {
-            "cost": tailor_cost,
-            "tokens_in": tailor_total["tin"] or 0,
-            "tokens_out": tailor_total["tout"] or 0,
-            "n": tailor_total["n"] or 0,
-        },
-        "study_total": {
-            "cost": study_cost,
-            "tokens": study_total["tokens"] or 0,
-            "n": study_total["n"] or 0,
-        },
-        "grand_total": rank_cost + tailor_cost + study_cost,
         "rank_runs": rank_runs,
         "tailor_rows": tailor_rows,
         "by_model": by_model,
     }
 
 
-def combined_totals() -> list[tuple[Profile, float]]:
-    """Total spend per profile, read from each database.
+# The paid features, in the words the buttons use. Free scoring is shown
+# beside them so a person can see it ran and cost nothing.
+FEATURES = (
+    ("ai_scoring", "Scoring with AI"),
+    ("tailoring", "Tailoring"),
+    ("study", "Study lists"),
+)
+_FREE_MODEL = "cosine_only"
+
+
+@dataclass(frozen=True)
+class FeatureTotal:
+    uses: int = 0
+    cost: float = 0.0
+
+
+def feature_totals(db_path: Path) -> dict[str, FeatureTotal]:
+    """Uses and spend per feature for one person, plus free scoring runs."""
+    with store_db.connect(db_path) as conn:
+        free, ai_n, ai_cost = conn.execute(
+            "SELECT COALESCE(SUM(model = ?), 0), COALESCE(SUM(model != ?), 0), "
+            "       COALESCE(SUM(cost_usd), 0) FROM scoring_runs",
+            (_FREE_MODEL, _FREE_MODEL),
+        ).fetchone()
+        tailor_n, tailor_cost = conn.execute(
+            "SELECT COUNT(*), COALESCE(SUM(cost_usd), 0) FROM tailor_outputs"
+        ).fetchone()
+        study_cost, _tokens, study_n = conn.execute(_STUDY_TOTAL_SQL).fetchone()
+    return {
+        "free_scoring": FeatureTotal(int(free), 0.0),
+        "ai_scoring": FeatureTotal(int(ai_n), float(ai_cost)),
+        "tailoring": FeatureTotal(int(tailor_n), float(tailor_cost)),
+        "study": FeatureTotal(int(study_n), float(study_cost)),
+    }
+
+
+def spent(totals: dict[str, FeatureTotal]) -> float:
+    return sum(t.cost for t in totals.values())
+
+
+def combined_totals() -> list[tuple[Profile, dict[str, FeatureTotal]]]:
+    """Per-feature spend for every person, read from each database.
 
     A fan-out read rather than a shared ledger: cost rows stay attached to the
     scoring run and tailor output that caused them, so this view cannot drift
     from the per-person numbers.
     """
-    totals: list[tuple[Profile, float]] = []
+    rows: list[tuple[Profile, dict[str, FeatureTotal]]] = []
     for prof in profiles.list_profiles():
         if not prof.db_path.exists():
+            rows.append((prof, {}))  # nobody has spent anything yet: a $0 row
             continue
         try:
-            with store_db.connect(prof.db_path) as conn:
-                runs = conn.execute(
-                    "SELECT COALESCE(SUM(cost_usd), 0) FROM scoring_runs"
-                ).fetchone()[0]
-                tailors = conn.execute(
-                    "SELECT COALESCE(SUM(cost_usd), 0) FROM tailor_outputs"
-                ).fetchone()[0]
-                studies = conn.execute(_STUDY_TOTAL_SQL).fetchone()[0]
+            rows.append((prof, feature_totals(prof.db_path)))
         except sqlite3.Error:
             # A present-but-unreadable database (e.g. missing schema) must not
             # blank the page for everyone else - skip just this profile.
             continue
-        totals.append((prof, float(runs) + float(tailors) + float(studies)))
-    return totals
+    return rows
+
+
+@dataclass(frozen=True)
+class KeyStatus:
+    # "found", "missing", "no-config" or "unreadable". Never holds the key itself.
+    state: str
+    env_var: str
+
+
+@dataclass(frozen=True)
+class BudgetLine:
+    limit: float  # 0 means no limit
+    used: float
+
+    @property
+    def left(self) -> float:
+        return max(self.limit - self.used, 0.0)
+
+
+def _shared_config() -> tuple[KeyStatus, BudgetConfig | None]:
+    """Whether the API key named in config.yaml is set, and the budget limits."""
+    cfg_path = paths.config_path()
+    default_var = AnthropicConfig().key_env_var
+    if not cfg_path.exists():
+        return KeyStatus("no-config", default_var), BudgetConfig()
+    try:
+        cfg = load_config(cfg_path)
+    except (OSError, ValueError, yaml.YAMLError):  # ValidationError is a ValueError
+        return KeyStatus("unreadable", default_var), None
+    var = cfg.anthropic.key_env_var
+    return KeyStatus("found" if os.environ.get(var) else "missing", var), cfg.budget
 
 
 @router.get("/costs", response_class=HTMLResponse)
 def costs(request: Request, profile: Profile = Depends(profile_dep)) -> HTMLResponse:
-    combined = combined_totals()
-    combined_sum = sum(total for _prof, total in combined)
+    everyone = combined_totals()
+    key, limits = _shared_config()
+    used = budget.spend()
+    mine = feature_totals(profile.db_path) if profile.db_path.exists() else {}
     ctx = page_context(
         request,
         profile,
-        combined=combined,
-        combined_sum=combined_sum,
-        **_aggregate(profile.db_path),
+        features=FEATURES,
+        mine=mine,
+        mine_total=spent(mine),
+        paid_uses=sum(mine[k].uses for k, _label in FEATURES) if mine else 0,
+        everyone=[(prof, totals, spent(totals)) for prof, totals in everyone],
+        everyone_sum=sum(spent(totals) for _prof, totals in everyone),
+        key=key,
+        today=BudgetLine(limits.daily_usd, used.today) if limits else None,
+        month=BudgetLine(limits.monthly_usd, used.month) if limits else None,
+        **(_aggregate(profile.db_path) if profile.db_path.exists() else {}),
     )
     html = _get_env(request).get_template("costs.html").render(**ctx)
     return HTMLResponse(html)

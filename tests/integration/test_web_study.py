@@ -143,7 +143,7 @@ def test_costs_page_counts_study_spend(setup) -> None:  # type: ignore[no-untype
     tc.post(f"/p/test/job/{jid}/study")
     tc.post(f"/p/test/job/{jid}/study")  # a redo still counts its own spend
     r = tc.get("/p/test/costs")
-    assert "Study lists (2 runs)" in r.text
+    assert '<th scope="row">Study lists</th><td class="num">2</td>' in r.text
     # Two Haiku calls at 1000 in / 300 out tokens each: 2 * $0.0020.
     assert "$0.0040" in r.text
 
