@@ -249,3 +249,5 @@ a { color: var(--accent); }
 .settings-form .check { display: block; margin-bottom: 0.5rem; }
 .location-row { display: flex; gap: 0.5rem; margin-bottom: 0.25rem; }
 .location-row input { flex: 1; }
+.suggested-titles { list-style: none; margin: 0.5rem 0 var(--gap); }
+.suggested-titles li { margin-bottom: 0.25rem; }

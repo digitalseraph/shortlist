@@ -71,6 +71,23 @@
   </form>
 </section>
 
+{% if suggested_titles %}
+<section class="settings-section">
+  <h2>Suggested titles</h2>
+  <p class="dim small">From jobs you acted on, and jobs kept only because their description matched. Add one to match it by title.</p>
+  <ul class="suggested-titles">
+    {% for t in suggested_titles %}
+    <li>
+      <form method="post" action="/p/{{ active.slug }}/settings/titles/add">
+        <input type="hidden" name="title" value="{{ t }}">
+        {{ t }} <button type="submit">Add</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
 <section class="settings-section">
   <h2>Shared configuration</h2>
   <p class="dim small">Used by every profile. The API key itself is never stored here, only the name of the environment variable that holds it.</p>

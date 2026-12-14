@@ -21,6 +21,8 @@ from pydantic import ValidationError
 from shortlist import paths
 from shortlist.config import DEFAULT_CONFIG_YAML, Config, Prefs, load_prefs
 from shortlist.profiles import Profile
+from shortlist.store import db as store_db
+from shortlist.title_suggestions import suggest_titles
 from shortlist_web import settings_forms
 from shortlist_web.routes._shared import (
     current_prefs,
@@ -53,6 +55,17 @@ def _disk_config_values() -> tuple[dict[str, object], str]:
     except yaml.YAMLError as exc:
         return {}, f"config.yaml could not be loaded ({exc}); fix it under Advanced."
     return settings_forms.config_values(current), ""
+
+
+def _suggested_titles(profile: Profile) -> list[str]:
+    """Titles worth adding, or none while prefs or the jobs database are missing."""
+    if not profile.db_path.exists():
+        return []
+    try:
+        prefs = load_prefs(profile.prefs_path)
+    except Exception:  # noqa: BLE001 - the prefs form already reports load errors
+        return []
+    return suggest_titles(store_db.list_jobs(profile.db_path), prefs)
 
 
 def _render_settings(
@@ -116,6 +129,7 @@ def _render_settings(
                 prefs_errors=prefs_errors,
                 config_values=config_values,
                 config_errors=config_errors,
+                suggested_titles=_suggested_titles(profile),
                 note=note,
             )
         )
@@ -148,6 +162,28 @@ async def save_prefs_form(
         return _render_settings(request, profile, prefs_values=data, prefs_errors=errors, code=400)
     text = settings_forms.to_yaml(settings_forms.PREFS_HEADER, prefs)
     write_with_backup(profile.prefs_path, text)
+    return _saved(profile)
+
+
+@router.post("/settings/titles/add", response_class=HTMLResponse, response_model=None)
+def add_title(
+    request: Request, profile: Profile = Depends(profile_dep), title: str = Form("")
+) -> HTMLResponse | RedirectResponse:
+    """Append a suggested title to the person's titles (unless already listed)."""
+    data = current_prefs(profile)
+    listed = data.get("titles")
+    titles = [str(t) for t in listed] if isinstance(listed, list) else []
+    title = title.strip()
+    if title and title.lower() not in {t.lower() for t in titles}:
+        data["titles"] = [*titles, title]
+    try:
+        prefs = Prefs.model_validate(data)
+    except ValidationError as exc:
+        errors = settings_forms.field_errors(exc, settings_forms.PREFS_ERROR_NAMES)
+        return _render_settings(request, profile, prefs_errors=errors, code=400)
+    write_with_backup(
+        profile.prefs_path, settings_forms.to_yaml(settings_forms.PREFS_HEADER, prefs)
+    )
     return _saved(profile)
 
 
