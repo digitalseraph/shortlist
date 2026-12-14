@@ -7,7 +7,7 @@ import os
 from textual import work
 from textual.app import App
 
-from shortlist import paths, profiles
+from shortlist import budget, paths, profiles
 from shortlist.config import load_config, load_prefs
 from shortlist.profiles import Profile
 from shortlist_tui.screens.job_list import JobListScreen
@@ -63,11 +63,16 @@ class ShortlistApp(App[None]):
                 self.notify(f"resume not found at {resume}", severity="error", timeout=8)
                 return
             key = os.environ.get(cfg.anthropic.key_env_var, "")
+            over = budget.over_budget(cfg.budget)
             if not key:
                 self.notify(
                     "ANTHROPIC_API_KEY not set — skipping LLM rerank",
                     severity="warning",
                 )
+                client = None
+            elif over:
+                # Free cosine ranking still runs; only the paid rerank is skipped.
+                self.notify(f"{over} Ranking without the AI rerank.", severity="warning")
                 client = None
             else:
                 from anthropic import Anthropic
@@ -99,6 +104,10 @@ class ShortlistApp(App[None]):
             key = os.environ.get(cfg.anthropic.key_env_var, "")
             if not key:
                 self.notify(f"{cfg.anthropic.key_env_var} not set", severity="error", timeout=8)
+                return
+            over = budget.over_budget(cfg.budget)
+            if over:
+                self.notify(over, severity="error", timeout=10)
                 return
             from anthropic import Anthropic
 

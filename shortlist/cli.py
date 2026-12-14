@@ -19,8 +19,8 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from shortlist import paths, profiles
-from shortlist.config import DEFAULT_CONFIG_YAML, Prefs, load_prefs
+from shortlist import budget, paths, profiles
+from shortlist.config import DEFAULT_CONFIG_YAML, Config, Prefs, load_prefs
 from shortlist.sources.ats.applitrack import AppliTrackSource
 from shortlist.sources.ats.ashby import AshbySource
 from shortlist.sources.ats.greenhouse import GreenhouseSource
@@ -63,6 +63,15 @@ from shortlist.tracker.state import InvalidStatusTransitionError
 
 app = typer.Typer(no_args_is_help=True, help="Shortlist — personal job search.")
 console = Console()
+
+
+def _within_budget(cfg: Config, hint: str = "") -> None:
+    """Exit 2 before a paid AI call once the daily or monthly budget is spent."""
+    message = budget.over_budget(cfg.budget)
+    if message:
+        console.print("[red]error[/red] ", end="")
+        console.print(f"{message} {hint}".strip(), markup=False)
+        raise typer.Exit(code=2)
 
 
 def _resolve(explicit: str | None) -> profiles.Profile:
@@ -370,8 +379,6 @@ def rank(
         console.print(f"[red]error[/red] resume not found at {resume}")
         raise typer.Exit(code=2)
 
-    embedder = EmbeddingService(model_name=cfg.ranker.embedding_model)
-
     reranker: LLMReranker | None = None
     if not no_llm:
         import os
@@ -382,11 +389,13 @@ def rank(
                 f"[yellow]{cfg.anthropic.key_env_var} not set — running with --no-llm[/yellow]"
             )
         else:
+            _within_budget(cfg, "Use --no-llm to rank for free.")
             reranker = LLMReranker(
                 client=Anthropic(api_key=key),
                 model=cfg.ranker.rerank_model,
             )
 
+    embedder = EmbeddingService(model_name=cfg.ranker.embedding_model)
     with recorded_run(prof.db_path, "rank") as rec:
         summary = run_pipeline(
             prof.db_path,
@@ -432,6 +441,7 @@ def tailor_cmd(
     if not key:
         console.print(f"[red]error[/red] {cfg.anthropic.key_env_var} not set")
         raise typer.Exit(code=2)
+    _within_budget(cfg)
 
     orch = TailorOrchestrator(
         db_path=prof.db_path,
@@ -476,6 +486,7 @@ def study_cmd(
     if not key:
         console.print(f"[red]error[/red] {cfg.anthropic.key_env_var} not set")
         raise typer.Exit(code=2)
+    _within_budget(cfg)
 
     try:
         saved = run_study(

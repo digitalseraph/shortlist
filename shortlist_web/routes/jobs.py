@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from starlette.responses import Response
 
-from shortlist import paths
+from shortlist import budget, paths
 from shortlist.config import Prefs, load_config, load_prefs
 from shortlist.job_flags import job_flags
 from shortlist.profiles import Profile
@@ -188,10 +188,10 @@ def _study_blocker(profile: Profile) -> str | None:
         return "config.yaml not found. Create it from Settings first."
     if not profile.resume_path.exists():
         return f"resume not found at {profile.resume_path}"
-    key_var = load_config(paths.config_path()).anthropic.key_env_var
-    if not os.environ.get(key_var):
-        return f"{key_var} not set"
-    return None
+    cfg = load_config(paths.config_path())
+    if not os.environ.get(cfg.anthropic.key_env_var):
+        return f"{cfg.anthropic.key_env_var} not set"
+    return budget.over_budget(cfg.budget)
 
 
 @router.post("/job/{job_id}/study", response_class=HTMLResponse)

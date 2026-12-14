@@ -11,7 +11,7 @@ import yaml
 from fastapi import APIRouter, BackgroundTasks, Depends, Form, Request
 from fastapi.responses import HTMLResponse
 
-from shortlist import paths
+from shortlist import budget, paths
 from shortlist.config import Config, Prefs, load_config, load_prefs
 from shortlist.profiles import Profile
 from shortlist.sources import catalog
@@ -184,6 +184,11 @@ def _paid_setup(
     key = os.environ.get(cfg.anthropic.key_env_var, "")
     if not key:
         return toast(request, f"{cfg.anthropic.key_env_var} not set", "error", code=400)
+    over = budget.over_budget(cfg.budget)
+    if over:
+        return toast(
+            request, over, "error", code=400, link=(f"/p/{profile.slug}/costs", "See costs")
+        )
     from anthropic import Anthropic
 
     return cfg, prefs, Anthropic(api_key=key)

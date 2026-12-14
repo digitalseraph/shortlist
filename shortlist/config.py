@@ -66,9 +66,11 @@ class AnthropicConfig(BaseModel):
 
 
 class BudgetConfig(BaseModel):
+    """Limits on paid AI spend across everyone (see shortlist.budget). 0 = no limit."""
+
     model_config = ConfigDict(extra="forbid")
-    daily_usd: float = Field(ge=0)
-    monthly_usd: float = Field(ge=0)
+    daily_usd: float = Field(default=0, ge=0)
+    monthly_usd: float = Field(default=0, ge=0)
 
 
 class PathsConfig(BaseModel):
@@ -107,7 +109,7 @@ class TailorConfig(BaseModel):
 class Config(BaseModel):
     model_config = ConfigDict(extra="forbid")
     anthropic: AnthropicConfig
-    budget: BudgetConfig
+    budget: BudgetConfig = Field(default_factory=BudgetConfig)
     paths: PathsConfig
     # Ignored: which sources run is chosen per person (prefs / Sources page).
     # Kept so config files written before that still load.
