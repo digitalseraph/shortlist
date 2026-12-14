@@ -110,14 +110,16 @@ def test_filename_names_a_resume_that_is_neither_main_nor_active(prof: profiles.
     assert export_filename(prof, "pdf", "main") == "Samantha_Cooper_Resume.pdf"
 
 
-def test_filename_stays_plain_for_the_active_resume(prof: profiles.Profile) -> None:
+def test_active_resume_gets_its_own_file_on_disk(prof: profiles.Profile) -> None:
+    """Main and an active v2 must not share one output file."""
     from shortlist import resumes
 
     resumes.save(prof, "v2", "# Two")
     resumes.set_active(prof, "v2")
     active = profiles.load("sam")
-    assert export_filename(active, "docx", "v2") == "Samantha_Cooper_Resume.docx"
-    assert export_filename(active, "docx") == "Samantha_Cooper_Resume.docx"
+    assert export_filename(active, "docx", "v2") == "Samantha_Cooper_Resume_v2.docx"
+    assert export_filename(active, "docx") == "Samantha_Cooper_Resume_v2.docx"
+    assert export_filename(active, "docx", "main") == "Samantha_Cooper_Resume.docx"
 
 
 def test_export_renders_the_named_resume(

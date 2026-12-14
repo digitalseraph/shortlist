@@ -304,3 +304,34 @@ def test_export_a_named_resume(client: TestClient, monkeypatch: pytest.MonkeyPat
 def test_export_unsafe_name_is_404(client: TestClient) -> None:
     _two_resumes()
     assert client.get("/p/david/resume/export.pdf?resume=../db").status_code == 404
+
+
+def test_download_of_the_active_resume_keeps_the_plain_name(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    prof = _two_resumes()
+    client.post("/p/david/resume/use", data={"resume": "v2"})
+
+    def fake_pdf(md: Path, out: Path, **_: object) -> None:
+        out.write_bytes(md.read_bytes())
+
+    monkeypatch.setattr("shortlist.resume_export.render_md_to_pdf", fake_pdf)
+    r = client.get("/p/david/resume/export.pdf")
+    assert 'filename="David_Miller_Resume.pdf"' in r.headers["content-disposition"]
+    client.get("/p/david/resume/export.pdf?resume=main")
+    out = prof.output_dir / "resume"
+    assert (out / "David_Miller_Resume_v2.pdf").read_text() == "# Second resume"
+    assert (out / "David_Miller_Resume.pdf").read_text() == "# Main resume"
+
+
+def test_page_count_is_for_the_resume_being_viewed(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    prof = _two_resumes()
+    client.post("/p/david/resume/use", data={"resume": "v2"})
+    pdf = prof.output_dir / "resume" / "David_Miller_Resume.pdf"
+    pdf.parent.mkdir(parents=True)
+    pdf.write_bytes(b"%PDF-")
+    monkeypatch.setattr("shortlist_web.routes.resume.pdf_page_count", lambda path: 2)
+    assert "Last PDF export: 2 pages" not in client.get("/p/david/resume?resume=v2").text
+    assert "Last PDF export: 2 pages" in client.get("/p/david/resume?resume=main").text

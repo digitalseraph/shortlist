@@ -153,8 +153,11 @@ def export_resume_file(
         return toast(request, str(exc), "error", code=503)
     except PandocRenderError as exc:
         return toast(request, str(exc), "error", code=500)
+    # The active resume is the one you send out, so its download keeps the
+    # plain name even though it has its own file on disk.
+    download_as = resumes.MAIN if name == profile.active_resume else name
     return FileResponse(
-        path, media_type=_MEDIA_TYPES[fmt], filename=export_filename(profile, fmt, name)
+        path, media_type=_MEDIA_TYPES[fmt], filename=export_filename(profile, fmt, download_as)
     )
 
 

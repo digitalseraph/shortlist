@@ -24,17 +24,16 @@ class ResumeMissingError(FileNotFoundError):
 
 
 def export_filename(profile: Profile, fmt: ExportFormat, resume: str | None = None) -> str:
-    """`Jane_Doe_Resume.pdf`, or the slug when the name has no usable characters.
+    """`Jane_Doe_Resume.pdf` for "main", `Jane_Doe_Resume_v2.pdf` for v2.
 
-    The main and active resumes keep that plain name, the one you send out;
-    any other resume adds its name, e.g. `Jane_Doe_Resume_v2.pdf`.
+    `resume` defaults to the active one. Every resume gets its own file, so
+    exporting one never overwrites another's. The name falls back to the slug
+    when the display name has no usable characters.
     """
+    name = resume or profile.active_resume
     stem = re.sub(r"[^A-Za-z0-9]+", "_", profile.display_name).strip("_") or profile.slug
-    if resume not in (None, resumes.MAIN, profile.active_resume):
-        stem += f"_Resume_{resumes.validate_name(resume)}"
-    else:
-        stem += "_Resume"
-    return f"{stem}.{fmt}"
+    suffix = "" if name == resumes.MAIN else f"_{resumes.validate_name(name)}"
+    return f"{stem}_Resume{suffix}.{fmt}"
 
 
 def pdf_page_count(path: Path) -> int:
