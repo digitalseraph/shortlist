@@ -158,4 +158,5 @@ def test_prefs_form_saves_description_keywords(client: TestClient) -> None:
     assert prefs.description_keywords == ["Epic Radiant", "PACS"]
     page = client.get("/p/kat/settings").text
     assert "Also keep jobs whose description mentions" in page
+    assert "Works when the seniority list is empty." in page
     assert "Epic Radiant\nPACS" in page
