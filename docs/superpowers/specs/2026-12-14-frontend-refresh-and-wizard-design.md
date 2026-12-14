@@ -827,3 +827,58 @@ Tests per page:
 - Add an Origin/Host check that rejects state-changing requests from other sites.
 - Enforce the daily and monthly budget: refuse paid AI calls (rerank, tailor, study list) once the limit is spent, with a clear message.
 - The job description XSS (finding 1) is already fixed with an nh3 allowlist (commit 302a86e).
+
+## Visual direction: Highlighter (chosen 2026-12-14, replaces "Calm ledger")
+
+"Calm ledger" (warm paper ground, serif titles, single green accent) is the most common generated-UI look and was dropped. The chosen direction comes from the app's job: narrowing many postings down to the few worth applying to, the way people mark up printed job listings with a highlighter.
+
+### Tokens
+
+| Token | Hex | Use |
+|---|---|---|
+| `--ground` | #F4F6F8 | page background (cool, not cream) |
+| `--surface` | #FFFFFF | panels, table body, forms |
+| `--ink` | #1C2430 | text, icons |
+| `--muted` | #556070 | secondary text (check 4.5:1 on both ground and surface) |
+| `--line` | #D6DCE2 | borders, rules; inputs need a darker border that meets 3:1 |
+| `--action` | #5A2D52 | primary buttons, links, focus ring (aubergine) |
+| `--highlight` | #F2B53A | the highlighter: only on jobs that fit and are strong matches |
+
+Status colors for badges (applied, interview, offer, rejected) and flag tones (caution, info) are derived quietly from ink/action/muted; only the highlighter is loud. Verify every text/background pair for WCAG 2.1 AA and list the ratios in a comment at the top of style.css.
+
+### Type
+
+- Atkinson Hyperlegible Next (OFL), self-hosted woff2 in shortlist_web/static/fonts/ (regular, semibold/bold, italic), with a system-ui fallback. Chosen for readability by non-technical users; one family for everything.
+- Scale (1.25): 14 / 16 (body) / 20 / 25 / 31. Page titles 31 bold, tight tracking. Body line-height 1.5, measure under 75ch for prose (job descriptions, study lists, help text).
+- Numbers in tables and scores use tabular figures (font-variant-numeric: tabular-nums).
+- No all-caps labels, no eyebrow labels above headings, no middle-dot meta strings, no arrows appended to buttons.
+
+### The one memorable thing
+
+The highlighter. On the jobs list and job detail, the score of a job that fits and scores in the top band sits on a marigold stroke drawn like a highlighter pen (slightly irregular edge via a CSS mask or skewed pseudo-element, not a pill). It is used nowhere else, so it always means "look at this one". Everything around it stays quiet: no card shadows, no gradients, one modest radius (6px) for inputs and buttons, tables are rows not cards.
+
+### Layout
+
+```
++------------+------------------------------------------+
+| Samantha v |  Jobs that fit you            12 of 161  |
+|            |                                          |
+| Jobs       |  [##88##] Epic Radiant Analyst           |
+| Resume     |           Piedmont  Atlanta   On-call    |
+| Sources    |  [##81##] PACS Administrator             |
+| Preferences|           Wellstar  Marietta  Hybrid     |
+| Applied    |   74     Imaging Analyst                 |
+|            |           Emory     Remote               |
+| Setup 5/6  |                                          |
+| [=====-]   |                                          |
++------------+------------------------------------------+
+```
+
+- Left sidebar (about 220px): person switcher at top, page links, and the getting-started progress at the bottom until setup is done. Collapses to a top bar with a menu button under 760px; nothing scrolls sideways at 390px.
+- Main content left-aligned, max width about 1100px. Page title plus one plain-language line saying what the page is for and what to do next.
+- Jobs list rows: score column, title (link) with employer, place and flag badges on a second line. Actions (fetch, rank) live at the top of the Jobs page as named buttons ("Find new jobs", "Score jobs"), not in a global header.
+- Motion: none on load. Only responses to actions (a row updating after a status change, the activity panel opening).
+
+### Quality floor
+
+Visible focus ring (2px action color with offset), prefers-reduced-motion respected, keyboard reachable everything, labels tied to inputs, live-region toasts, responsive to 390px. Take Playwright screenshots of each page at 1280px and 390px while building and critique them; remove one decoration before finishing.
