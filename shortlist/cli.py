@@ -11,6 +11,7 @@ Subcommand groups:
 from __future__ import annotations
 
 import importlib.resources as _ir
+import os
 import shutil
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -21,6 +22,7 @@ from rich.table import Table
 
 from shortlist import budget, paths, profiles
 from shortlist.config import DEFAULT_CONFIG_YAML, Config, Prefs, load_prefs
+from shortlist.envfile import load_env_files
 from shortlist.sources.ats.applitrack import AppliTrackSource
 from shortlist.sources.ats.ashby import AshbySource
 from shortlist.sources.ats.greenhouse import GreenhouseSource
@@ -63,6 +65,13 @@ from shortlist.tracker.state import InvalidStatusTransitionError
 
 app = typer.Typer(no_args_is_help=True, help="Shortlist — personal job search.")
 console = Console()
+
+
+@app.callback()
+def _load_dotenv() -> None:
+    """Runs before every command (web and tui included): read .env files first."""
+    if not os.environ.get("SHORTLIST_NO_DOTENV"):
+        load_env_files()
 
 
 def _within_budget(cfg: Config, hint: str = "") -> None:

@@ -42,7 +42,7 @@ shortlist fetch                                # pull jobs, then a free cosine r
 shortlist rank --no-llm                        # re-run the free pass: hard filter + cosine similarity
 shortlist list                                 # inspect results
 
-export ANTHROPIC_API_KEY=sk-ant-...
+cp .env.example .env && $EDITOR .env          # add ANTHROPIC_API_KEY and source keys
 shortlist rank                                 # full pipeline: adds Haiku rerank (Prefs key)
 shortlist tailor <job_id>                      # Sonnet: resume.md + cover.md + notes.md → PDF
 shortlist track <job_id> --status applied --applied-via "company website"
@@ -53,6 +53,15 @@ shortlist contacts add <job_id> --name "Jane Doe" --email jane@acme.com --role r
 shortlist tui                                  # browse everything in the TUI
 shortlist web                                  # launch browser UI at http://127.0.0.1:8765
 ```
+
+## Environment variables
+
+Shortlist reads API keys and settings from the environment. Put them in a `.env` file instead of exporting them in every shell:
+
+- `.env` in the folder you run `shortlist` from (for example this repo), or
+- `~/.config/shortlist/.env` to use them from anywhere.
+
+Copy `.env.example` to start; it lists every variable Shortlist reads. Variables already set in your shell win, then the project `.env`, then the config dir's `.env`. `.env` is in `.gitignore`, so keys stay out of git. Tests never load `.env` (they set `SHORTLIST_NO_DOTENV=1`).
 
 ## Web UI
 
