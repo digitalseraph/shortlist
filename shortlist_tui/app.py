@@ -11,7 +11,7 @@ from shortlist import budget, paths, profiles
 from shortlist.config import load_config, load_prefs
 from shortlist.profiles import Profile
 from shortlist_tui.screens.job_list import JobListScreen
-from shortlist_tui.workers import fetch_all, rank_all, tailor_one
+from shortlist_tui.workers import auto_rank, fetch_all, rank_all, tailor_one
 
 
 class ShortlistApp(App[None]):
@@ -49,6 +49,12 @@ class ShortlistApp(App[None]):
         prefs = load_prefs(self.profile.prefs_path)
         msg = fetch_all(self.profile.db_path, prefs)
         self.notify(msg, severity="information")
+        try:
+            # The free cosine rank, so new jobs arrive scored.
+            ranked = auto_rank(self.profile.db_path, prefs, self.profile.resume_path)
+            self.notify(ranked, severity="information")
+        except Exception as e:  # noqa: BLE001 - surface in TUI
+            self.notify(f"auto-rank failed: {e}", severity="error", timeout=10)
         screen = self.screen_stack[-1]
         if hasattr(screen, "_reload"):
             self.call_from_thread(screen._reload)

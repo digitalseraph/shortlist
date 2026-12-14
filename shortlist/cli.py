@@ -300,8 +300,11 @@ def _build_sources(prefs: Prefs) -> list[Source]:
 @app.command("fetch")
 def fetch(
     profile: str | None = typer.Option(None, "--profile", "-p", help="Which person."),
+    no_rank: bool = typer.Option(
+        False, "--no-rank", help="Skip the free cosine rank that runs after fetching."
+    ),
 ) -> None:
-    """Pull jobs from all enabled sources."""
+    """Pull jobs from all enabled sources, then score them (free cosine rank)."""
     prof = _resolve(profile)
     if not prof.db_path.exists():
         console.print("[red]error[/red] run `shortlist db init` first")
@@ -344,6 +347,10 @@ def fetch(
         rec.summary = f"fetched {total} jobs"
 
     console.print(rec.summary)
+    if not no_rank:
+        from shortlist_tui.workers import auto_rank
+
+        console.print(auto_rank(db, prefs, prof.resume_path), markup=False)
 
 
 # --- rank -----------------------------------------------------------------

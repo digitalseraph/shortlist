@@ -12,7 +12,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from shortlist.config import Config, Prefs
+from shortlist import paths
+from shortlist.config import Config, Prefs, load_config
 from shortlist.ranker.embeddings import EmbeddingService
 from shortlist.ranker.llm_rerank import LLMReranker
 from shortlist.ranker.pipeline import rerank_jobs, run_pipeline
@@ -38,6 +39,7 @@ from shortlist.sources.scraped.linkedin import LinkedInBanDetectedError, LinkedI
 from shortlist.sources.scraped.otta import OttaBanDetectedError, OttaSource
 from shortlist.sources.scraped.wellfound import WellfoundBanDetectedError, WellfoundSource
 from shortlist.store import db as store_db
+from shortlist.store import runs
 from shortlist.store.runs import Recorder, recorded_run
 from shortlist.tailor.orchestrator import TailorOrchestrator
 
@@ -324,3 +326,27 @@ def tailor_one(
             anthropic_client=anthropic_client,
         )
     return rec.summary
+
+
+def auto_rank(
+    db_path: Path, prefs: Prefs, resume_path: Path, *, progress: ProgressFn | None = None
+) -> str:
+    """The free cosine rank run after a successful fetch, as its own run.
+
+    Never the paid LLM rerank. Returns the rank summary, or why it was skipped.
+    """
+    if not paths.config_path().exists():
+        return "auto-rank skipped: no config.yaml yet"
+    if not resume_path.exists():
+        return "auto-rank skipped: no resume yet"
+    if runs.active(db_path, "rank") is not None:
+        return "auto-rank skipped: a rank is already running"
+    cfg = load_config(paths.config_path())
+    return rank_all(
+        db_path,
+        cfg=cfg,
+        prefs=prefs,
+        resume_path=resume_path,
+        anthropic_client=None,
+        progress=progress,
+    )

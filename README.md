@@ -38,8 +38,8 @@ shortlist config init                          # write shared config.yaml to ~/.
 shortlist profile create david --name "David"  # create your profile (also runs db init)
 $EDITOR ~/.config/shortlist/profiles/david/prefs.yaml   # company lists, job title prefs, location
 
-shortlist fetch                                # pull jobs from all enabled sources
-shortlist rank --no-llm                        # cheap pass: hard filter + cosine similarity
+shortlist fetch                                # pull jobs, then a free cosine rank (--no-rank skips it)
+shortlist rank --no-llm                        # re-run the free pass: hard filter + cosine similarity
 shortlist list                                 # inspect results
 
 export ANTHROPIC_API_KEY=sk-ant-...

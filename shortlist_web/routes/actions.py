@@ -17,7 +17,7 @@ from shortlist.profiles import Profile
 from shortlist.sources import catalog
 from shortlist.store import db as store_db
 from shortlist.store import runs
-from shortlist_tui.workers import fetch_all, rank_all, rerank_selected, tailor_one
+from shortlist_tui.workers import auto_rank, fetch_all, rank_all, rerank_selected, tailor_one
 from shortlist_web.routes._shared import get_env, profile_dep, toast
 
 router = APIRouter()
@@ -82,8 +82,10 @@ def _busy(request: Request, profile: Profile, kind: str) -> HTMLResponse:
     return toast(request, message, "error", code=409, link=(f"/p/{profile.slug}/logs", "See log"))
 
 
-def _in_background(app: Any, slug: str, kind: str, label: str, work: Callable[[], str]) -> None:
+def _in_background(app: Any, slug: str, kind: str, label: str, work: Callable[[], str]) -> bool:
     """Run `work` after the response, log its outcome and free the run guard.
+
+    Returns whether `work` finished without raising.
 
     `work` closes over the profile's slug, paths and settings captured by the
     request handler at enqueue time. It must never re-resolve a profile (e.g.
@@ -92,8 +94,10 @@ def _in_background(app: Any, slug: str, kind: str, label: str, work: Callable[[]
     """
     try:
         _append_log(app, slug, f"{label} done: {work()}")
+        return True
     except Exception as exc:  # noqa: BLE001 - logged for the person to see
         _append_log(app, slug, f"{label} error: {exc}")
+        return False
     finally:
         _release(app, slug, kind)
 
@@ -155,16 +159,29 @@ def fetch(
         )
     if not _claim(request.app, profile, "fetch"):
         return _busy(request, profile, "fetch")
-    app, slug, db_path = request.app, profile.slug, profile.db_path
-    background.add_task(
-        _in_background,
+    background.add_task(_fetch_then_rank, request.app, profile, prefs)
+    return toast(request, "fetch started", "info")
+
+
+def _fetch_then_rank(app: Any, profile: Profile, prefs: Prefs) -> None:
+    """Fetch, then (if it succeeded) the free cosine rank as its own run."""
+    slug, db_path, resume = profile.slug, profile.db_path, profile.resume_path
+    progress = _progress(app, slug)
+    fetched = _in_background(
+        app, slug, "fetch", "fetch", lambda: fetch_all(db_path, prefs, progress=progress)
+    )
+    if not fetched:
+        return
+    if not _claim(app, profile, "rank"):
+        _append_log(app, slug, "auto-rank skipped: a rank is already running")
+        return
+    _in_background(
         app,
         slug,
-        "fetch",
-        "fetch",
-        lambda: fetch_all(db_path, prefs, progress=_progress(app, slug)),
+        "rank",
+        "auto-rank",
+        lambda: auto_rank(db_path, prefs, resume, progress=progress),
     )
-    return toast(request, "fetch started", "info")
 
 
 def _paid_setup(
