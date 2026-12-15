@@ -1,9 +1,9 @@
 {# What every mark in the jobs table means, each shown in its real style.
-   Open until the person closes it; job_list.html remembers the choice. #}
+   Closed until the person opens it; job_list.html remembers the choice. #}
 {% from "_macros.html" import score, flag %}
 {% from "_icons.html" import icon %}
-<details class="legend-panel" id="legend" open>
-  <summary>{{ icon("info", 16) }}What the marks mean</summary>
+<details class="legend-panel" id="legend">
+  <summary>{{ icon("info", 16) }}What the marks mean{{ icon("chevron-right", 16, "legend-chevron") }}</summary>
   <div class="legend-groups">
     <section aria-labelledby="legend-score">
       <h3 id="legend-score">Match score</h3>

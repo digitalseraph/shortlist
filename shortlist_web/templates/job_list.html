@@ -112,12 +112,12 @@
     const button = document.getElementById("rerank-selected");
     if (button) button.disabled = !document.querySelector(".job-select:checked");
   });
-  // The legend starts open; once closed it stays closed, even after the
+  // The legend starts closed; once opened it stays open, even after the
   // table is swapped by a filter, sort or page change.
   const LEGEND_KEY = "shortlist.legend";
   const applyLegend = () => {
     const legend = document.getElementById("legend");
-    if (legend && localStorage.getItem(LEGEND_KEY) === "closed") legend.open = false;
+    if (legend && localStorage.getItem(LEGEND_KEY) === "open") legend.open = true;
   };
   applyLegend();
   document.body.addEventListener("htmx:afterSwap", applyLegend);

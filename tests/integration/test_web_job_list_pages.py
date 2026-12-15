@@ -208,3 +208,9 @@ def test_caution_and_info_labels_look_different(client: TestClient, prof: profil
     assert info is not None and "Hybrid" in info.group(1)
     assert "icon-circle-alert" in caution.group(1)
     assert "icon-info" in info.group(1)
+
+
+def test_legend_starts_collapsed(client: TestClient) -> None:
+    tag = re.search(r'<details class="legend-panel"[^>]*>', _get(client))
+    assert tag is not None
+    assert " open" not in tag.group(0)

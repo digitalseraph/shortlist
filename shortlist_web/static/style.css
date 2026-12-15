@@ -110,7 +110,7 @@
   --radius-panel: 8px;  /* panels and cards */
   --control-h: 2.5rem;
   --sidebar-w: 264px;
-  --page-max: 1160px;
+  --page-max: none;     /* pages use the full width; text and forms keep their own measures */
   --measure: 70ch;
   --float-shadow: 0 1px 2px rgb(28 36 48 / 0.08), 0 8px 24px rgb(28 36 48 / 0.14);
   --ease: cubic-bezier(0.2, 0, 0, 1);
@@ -1257,7 +1257,11 @@ tbody th { font-weight: 400; }
   cursor: pointer;
 }
 .legend-panel > summary:hover { text-decoration: underline; }
-.legend-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: var(--space-4) var(--space-6); padding: 0 var(--space-4) var(--space-4); }
+.legend-panel > summary::-webkit-details-marker { display: none; }
+.legend-chevron { transition: transform 150ms var(--ease); }
+.legend-panel[open] .legend-chevron { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .legend-chevron { transition: none; } }
+.legend-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--space-4) var(--space-6); padding: 0 var(--space-4) var(--space-4); }
 .legend-groups h3 { margin: 0 0 var(--space-2); font-size: var(--text-sm); color: var(--ink); }
 .legend { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; font-size: var(--text-sm); color: var(--muted); }
 .legend > div { display: grid; grid-template-columns: 7.5rem 1fr; align-items: center; gap: var(--space-3); }
