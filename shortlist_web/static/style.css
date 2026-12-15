@@ -493,7 +493,7 @@ label { cursor: default; }
 .input-icon .icon { position: absolute; left: var(--space-3); color: var(--muted); pointer-events: none; }
 .input-icon input { padding-left: 2.5rem !important; width: 100%; }
 
-.field { display: flex; flex-direction: column; gap: var(--space-1); margin-bottom: var(--space-4); max-width: 40rem; }
+.field { display: flex; flex-direction: column; gap: var(--space-1); margin-bottom: var(--space-4); }
 .field p { margin: 0; }
 .field > span:first-child, .field > label { font-weight: 600; }
 .field textarea, .field input:not([type="checkbox"]) { width: 100%; }
@@ -857,8 +857,7 @@ progress::-webkit-progress-bar { background: var(--sunk); }
 progress::-webkit-progress-value { background: var(--action); }
 progress::-moz-progress-bar { background: var(--action); }
 
-#checklist, .steps-footer { max-width: 48rem; }
-.steps { list-style: none; padding: 0; margin: 0 0 var(--space-6); max-width: 48rem; }
+.steps { list-style: none; padding: 0; margin: 0 0 var(--space-6); }
 .step {
   display: grid;
   grid-template-columns: 2rem minmax(0, 1fr);
@@ -928,7 +927,7 @@ progress::-moz-progress-bar { background: var(--action); }
   border-radius: var(--radius-panel);
 }
 .step-banner p { margin: 0; }
-.step-note { max-width: 48rem; padding: var(--space-3) var(--space-4); background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--action); border-radius: var(--radius-panel); }
+.step-note { padding: var(--space-3) var(--space-4); background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--action); border-radius: var(--radius-panel); }
 
 /* ---------------------------------------------------------------------------
    Job detail
@@ -1048,13 +1047,17 @@ progress::-moz-progress-bar { background: var(--action); }
 /* ---------------------------------------------------------------------------
    Settings, sources, people
    --------------------------------------------------------------------------- */
-.settings-section { margin-bottom: var(--space-5); max-width: 48rem; }
+.settings-section { margin-bottom: var(--space-5); }
 .settings-section .save-bar { margin-bottom: 0; }
 .settings-section > h2:first-child { margin-top: 0; }
 details.settings-section { padding: var(--space-2) var(--space-5); }
 details.settings-section > summary { font-size: var(--text-md); }
 details.settings-section[open] > summary { margin-bottom: var(--space-3); }
 .settings-form [data-add-location] { align-self: flex-start; }
+/* Fieldsets sit side by side when there's room; anything else spans the row. */
+.settings-form { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 var(--space-5); }
+.settings-form > fieldset { flex: 1 1 30rem; }
+.settings-form > :not(fieldset) { flex-basis: 100%; }
 .location-list { display: flex; flex-direction: column; gap: var(--space-2); }
 .location-row { display: flex; gap: var(--space-2); }
 .location-row input { flex: 1; min-width: 0; }
@@ -1062,9 +1065,12 @@ details.settings-section[open] > summary { margin-bottom: var(--space-3); }
 .suggested-titles li { padding: var(--space-2) 0; border-bottom: 1px solid var(--line-soft); }
 .suggested-titles li:last-child { border-bottom: 0; }
 .suggested-titles form { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
-.source-group { max-width: 48rem; margin-bottom: var(--space-6); }
+.source-group { margin-bottom: var(--space-6); }
 .source-group > h2 { margin: 0 0 var(--space-1); }
 .source-group > .muted { margin-bottom: var(--space-4); }
+/* Source cards sit side by side when there's room; the heading and lead span the row. */
+section.source-group { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 28rem), 1fr)); align-items: start; gap: 0 var(--space-4); }
+section.source-group > :not(.source-card) { grid-column: 1 / -1; }
 .source-card { margin-bottom: var(--space-3); padding: var(--space-3) var(--space-5) var(--space-4); }
 .source-card legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .source-name { font-size: var(--text-md); }
@@ -1097,7 +1103,6 @@ details.settings-section[open] > summary { margin-bottom: var(--space-3); }
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-4);
-  max-width: 48rem;
   padding: var(--space-3) var(--space-4);
   margin-top: var(--space-4);
   background: var(--surface);
@@ -1105,7 +1110,7 @@ details.settings-section[open] > summary { margin-bottom: var(--space-3); }
   border-radius: var(--radius-panel) var(--radius-panel) 0 0;
   box-shadow: 0 -4px 16px rgb(28 36 48 / 0.06);
 }
-.profile-list { list-style: none; padding: 0; margin: 0; max-width: 48rem; }
+.profile-list { list-style: none; padding: 0; margin: 0; }
 .profile-list > li { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line-soft); }
 .profile-list > li:last-child { border-bottom: 0; }
 .profile-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
@@ -1118,7 +1123,7 @@ details.settings-section[open] > summary { margin-bottom: var(--space-3); }
 .login-password { margin: var(--space-2) 0 0 calc(2.25rem + var(--space-3)); }
 .login-password summary { font-weight: 400; font-size: var(--text-sm); color: var(--action); min-height: 0; }
 .login-password form { margin-top: var(--space-2); }
-.form-panel { max-width: 48rem; padding: var(--space-5); }
+.form-panel { padding: var(--space-5); }
 dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-4); font-size: var(--text-sm); }
 dt { font-weight: 600; color: var(--muted); }
 dd { margin: 0; font-family: var(--mono); word-break: break-all; }
@@ -1141,7 +1146,7 @@ tbody th { font-weight: 400; }
 /* Logs */
 .badge.state-error { background: var(--danger-tint); color: var(--danger); }
 .badge.state-running { background: var(--sunk); }
-.log-list { list-style: none; padding: 0; margin: 0; max-width: 56rem; }
+.log-list { list-style: none; padding: 0; margin: 0; }
 .log-list > li { border-bottom: 1px solid var(--line-soft); }
 .log-list > li:last-child { border-bottom: 0; }
 .log-list details { margin: 0; padding: 0 var(--space-4); }

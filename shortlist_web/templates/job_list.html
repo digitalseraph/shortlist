@@ -113,17 +113,24 @@
     if (button) button.disabled = !document.querySelector(".job-select:checked");
   });
   // The legend starts closed; once opened it stays open, even after the
-  // table is swapped by a filter, sort or page change.
-  const LEGEND_KEY = "shortlist.legend";
+  // table is swapped by a filter, sort or page change. Only the person's own
+  // clicks are saved: browsers also fire "toggle" when a panel is drawn open,
+  // which used to store "open" on every load. A new key drops that old value.
+  const LEGEND_KEY = "shortlist.legend-opened";
   const applyLegend = () => {
     const legend = document.getElementById("legend");
-    if (legend && localStorage.getItem(LEGEND_KEY) === "open") legend.open = true;
+    if (legend && localStorage.getItem(LEGEND_KEY) === "yes") legend.open = true;
   };
   applyLegend();
   document.body.addEventListener("htmx:afterSwap", applyLegend);
-  document.addEventListener("toggle", (e) => {
-    if (e.target.id === "legend") localStorage.setItem(LEGEND_KEY, e.target.open ? "open" : "closed");
-  }, true);
+  document.addEventListener("click", (e) => {
+    const summary = e.target.closest("#legend > summary");
+    if (!summary) return;
+    // The click fires before the panel toggles, so it is about to become !open.
+    if (summary.parentElement.open) localStorage.removeItem(LEGEND_KEY);
+    else localStorage.setItem(LEGEND_KEY, "yes");
+  });
+  localStorage.removeItem("shortlist.legend");
   // A click anywhere on a row opens the job, except on the row's own
   // controls or while selecting text. Keyboard users use the title link.
   document.addEventListener("click", (e) => {
