@@ -6,13 +6,13 @@ The TUI only consumes these. Writes go through shortlist_tui.workers
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
 from shortlist.config import Prefs
 from shortlist.job_flags import Flag, job_flags
-from shortlist.models import JobStatus
+from shortlist.models import Job, JobStatus
 from shortlist.ranker.hard_filter import passes
 from shortlist.store import db as store_db
 
@@ -73,6 +73,9 @@ class JobRow:
     # False when the job fails the person's hard filter (title, location, pay...).
     fits: bool = True
     flags: tuple[Flag, ...] = ()
+    source: str = ""
+    # The stored job, for working out flags later (see `with_flags`).
+    job: Job | None = field(default=None, repr=False, compare=False)
 
     @property
     def score_display(self) -> str:
@@ -99,9 +102,13 @@ def list_job_rows(
     max_age_days: int | None = None,
     limit: int | None = None,
     prefs: Prefs | None = None,
+    flags: bool = True,
 ) -> list[JobRow]:
     """With `prefs`, each row's `fits` comes from the live hard filter, so a
-    prefs change shows at once and unranked jobs are judged too."""
+    prefs change shows at once and unranked jobs are judged too.
+
+    flags=False leaves `flags` empty: finding them reads every description,
+    so a paged list adds them to the rows it shows (`with_flags`)."""
     jobs = store_db.list_jobs(
         db_path,
         status=status,
@@ -123,7 +130,16 @@ def list_job_rows(
             posted_at=j.posted_at,
             remote=bool(j.remote),
             fits=prefs is None or passes(j, prefs),
-            flags=tuple(job_flags(j)),
+            flags=tuple(job_flags(j)) if flags else (),
+            source=j.source,
+            job=j,
         )
         for j in jobs
     ]
+
+
+def with_flags(row: JobRow) -> JobRow:
+    """`row` with its flags found, for rows listed with flags=False."""
+    if row.flags or row.job is None:
+        return row
+    return replace(row, flags=tuple(job_flags(row.job)))

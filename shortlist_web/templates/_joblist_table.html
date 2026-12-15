@@ -1,25 +1,51 @@
 {% from "_icons.html" import icon %}
 {% set base = "/p/" ~ active.slug %}
+{# Sorting asks the server for the whole list in the new order, then page 1:
+   every job is sorted, not just the shown page. #}
 {% macro sort_th(col, label, classes="") %}
   {% set is_active = sort == col %}
   {% set new_dir = "asc" if is_active and dir == "desc" else "desc" %}
   <th class="{{ classes }}"{% if is_active %} aria-sort="{{ 'descending' if dir == 'desc' else 'ascending' }}"{% endif %}>
     <button type="button" class="sort-btn"
-            hx-get="{{ base }}/?sort={{ col }}&dir={{ new_dir }}"
-            hx-target="#joblist-wrap" hx-swap="outerHTML" hx-push-url="true"
-            hx-include="#job-filters">{{ label }}{% if is_active %} <span class="sort-dir" aria-hidden="true">{{ "▼" if dir == "desc" else "▲" }}</span>{% endif %}</button>
+            hx-get="{{ query.url(base_url, sort=col, dir=new_dir) }}"
+            hx-target="#joblist-wrap" hx-swap="outerHTML" hx-push-url="true">{{ label }}{% if is_active %} <span class="sort-dir" aria-hidden="true">{{ "▼" if dir == "desc" else "▲" }}</span>{% endif %}</button>
   </th>
 {% endmacro %}
-<div id="joblist-wrap"
+{% macro page_link(n, label, rel="") %}
+  <a href="{{ query.url(base_url, page=n) }}"{% if rel %} rel="{{ rel }}"{% endif %}{% if n == listing.page %} aria-current="page"{% endif %}>{{ label }}</a>
+{% endmacro %}
+{# hx-disinherit: these attributes are for the wrapper's own refresh. Inherited,
+   they would add the old page and sort to every page link and sort button. #}
+<div id="joblist-wrap" hx-disinherit="*"
      hx-get="{{ base }}/" hx-trigger="run-finished from:body" hx-target="this" hx-swap="outerHTML"
-     hx-include="#job-filters, #joblist-wrap [name='sort'], #joblist-wrap [name='dir']">
+     hx-include="#job-filters, #joblist-wrap [name='sort'], #joblist-wrap [name='dir'], #joblist-wrap [name='per_page'], #joblist-wrap [name='page']">
 <input type="hidden" name="sort" value="{{ sort }}">
 <input type="hidden" name="dir" value="{{ dir }}">
+<input type="hidden" name="page" value="{{ listing.page }}">
+
+{% if chips %}
+<div class="active-filters" hx-boost="true" hx-target="#joblist-wrap" hx-swap="outerHTML">
+  <span class="active-filters-label">Filtered by</span>
+  <ul class="chips" aria-label="Active filters">
+    {% for label, href in chips %}
+    <li><a class="chip-remove" href="{{ href }}" aria-label="Remove filter: {{ label }}">{{ label }}{{ icon("x", 14) }}</a></li>
+    {% endfor %}
+  </ul>
+  <a class="btn-quiet btn-small" href="{{ clear_url }}">Clear all</a>
+</div>
+{% endif %}
+
 {% if rows %}
 <div class="table-wrap panel">
 <div class="bulk">
-  <span class="bulk-count">{{ rows | length }} shown{% if unfit_count and not show_unfit %}, {{ unfit_count }} hidden because they don't match your preferences{% endif %}.</span>
-  <label class="check hide-sm"><input type="checkbox" id="select-all"> Select all shown</label>
+  <span class="bulk-count">Showing {{ listing.first }}–{{ listing.last }} of {{ listing.total }} {{ "job" if listing.total == 1 else "jobs" }}{% if unfit_count and not show_unfit %}. {{ unfit_count }} hidden because they don't match your preferences{% endif %}.</span>
+  <label class="per-page">Show
+    <select name="per_page" hx-get="{{ base }}/" hx-trigger="change" hx-target="#joblist-wrap" hx-swap="outerHTML" hx-push-url="true"
+            hx-include="#job-filters, #joblist-wrap [name='sort'], #joblist-wrap [name='dir']">
+      {% for n in per_page_choices %}<option value="{{ n }}"{% if n == query.per_page %} selected{% endif %}>{{ n }}</option>{% endfor %}
+    </select>
+    a page</label>
+  <label class="check hide-sm"><input type="checkbox" id="select-all"> Select all on this page</label>
   {# Disabled until a row is ticked; the script in job_list.html keeps it in step. #}
   <button type="button" id="rerank-selected" class="btn-small hide-sm" disabled
           hx-post="{{ base }}/rank/selected" hx-disabled-elt="this"
@@ -43,14 +69,25 @@
     {% for row in rows %}{% include "_job_row.html" %}{% endfor %}
   </tbody>
 </table>
+{% if listing.pages > 1 %}
+<nav class="pager" aria-label="Pages of jobs" hx-boost="true" hx-target="#joblist-wrap" hx-swap="outerHTML show:#joblist-wrap:top">
+  {% if listing.page > 1 %}{{ page_link(listing.page - 1, "Previous", "prev") }}{% else %}<span class="pager-off" aria-hidden="true">Previous</span>{% endif %}
+  <ul>
+    {% for n in page_numbers %}
+    <li>{% if n is none %}<span class="pager-gap" aria-hidden="true">…</span>{% else %}{{ page_link(n, n) }}{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% if listing.page < listing.pages %}{{ page_link(listing.page + 1, "Next", "next") }}{% else %}<span class="pager-off" aria-hidden="true">Next</span>{% endif %}
+</nav>
+{% endif %}
 </div>
 {% else %}
 <div class="empty-state panel">
   {% if filtered %}
   {{ icon("search-x", 40, "empty-icon") }}
   <h2>No jobs match these filters</h2>
-  <p>Try a shorter search or a longer time window.</p>
-  <div class="form-actions"><a class="btn" href="{{ base }}/">Clear filters</a></div>
+  <p>Remove a filter above, or try a shorter search or a longer time window.</p>
+  <div class="form-actions"><a class="btn" href="{{ clear_url }}">Clear filters</a></div>
   {% elif unfit_count and not show_unfit %}
   {{ icon("list-filter", 40, "empty-icon") }}
   <h2>Every job is hidden</h2>
@@ -74,3 +111,5 @@
 </div>
 {% endif %}
 </div>
+{# The status counts live in the filter form, outside this swap: refresh them out of band. #}
+{% if oob %}{% for s in statuses %}{% include "_status_count.html" %}{% endfor %}{% endif %}

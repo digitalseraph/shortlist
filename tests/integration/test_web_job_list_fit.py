@@ -71,12 +71,12 @@ def test_broken_prefs_show_everything(client: TestClient) -> None:
 @pytest.mark.parametrize("direction", ["desc", "asc"])
 def test_unranked_jobs_sort_below_ranked_ones(direction: str) -> None:
     from shortlist_tui.data import JobRow
-    from shortlist_web.routes.jobs import _sort_rows
+    from shortlist_web.routes._joblist import _sorted
 
     def row(id_: int, score: int | None) -> JobRow:
         return JobRow(
             id=id_, score=score, company="c", title="t", location="", status="new", url="u"
         )
 
-    out = _sort_rows([row(1, None), row(2, 40), row(3, 90)], "score", direction)
+    out = _sorted([row(1, None), row(2, 40), row(3, 90)], "score", direction)
     assert [r.id for r in out] == ([3, 2, 1] if direction == "desc" else [2, 3, 1])

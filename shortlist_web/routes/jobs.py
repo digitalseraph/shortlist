@@ -3,19 +3,18 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
 import yaml
-from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from starlette.responses import Response
 
 from shortlist import budget, paths
 from shortlist.config import load_config
-from shortlist.job_flags import job_flags
+from shortlist.job_flags import CAUTIONS, job_flags
 from shortlist.models import Job
 from shortlist.profiles import Profile
 from shortlist.ranker.hard_filter import passes
@@ -23,10 +22,19 @@ from shortlist.store import db as store_db
 from shortlist.store import runs
 from shortlist.study import is_stale, load_study_list, run_study
 from shortlist.tracker.state import InvalidStatusTransitionError, allowed_next
-from shortlist_tui.data import JobRow, list_job_rows
 from shortlist_tui.data import _format_comp as format_comp
+from shortlist_tui.data import list_job_rows
+from shortlist_web.routes._joblist import (
+    MAX_AGE_CHOICES,
+    PAY_CHOICES,
+    PER_PAGE_CHOICES,
+    STATUS_LABELS,
+    STATUSES,
+    ListQuery,
+    page_numbers,
+    page_of,
+)
 from shortlist_web.routes._shared import (
-    DEFAULT_MAX_AGE,
     apply_status,
     get_env,
     in_status_order,
@@ -50,94 +58,52 @@ def _load_tailor_dir(db_path: Path, job_id: int) -> Path | None:
     return Path(row[0])
 
 
-# A key returning None means "no value" (unranked, no posted date): those
-# rows go last in either direction.
-_SORT_KEYS: dict[str, Callable[[JobRow], Any]] = {
-    "score": lambda r: r.score,
-    "company": lambda r: r.company.lower(),
-    "title": lambda r: r.title.lower(),
-    "location": lambda r: (r.location or "").lower(),
-    "comp": lambda r: r.comp_max or r.comp_min or 0,
-    "status": lambda r: r.status,
-    "posted": lambda r: r.posted_at,
-}
-
-
-def _sort_rows(rows: list[JobRow], sort: str, direction: str) -> list[JobRow]:
-    key_fn = _SORT_KEYS.get(sort, _SORT_KEYS["score"])
-    have = [r for r in rows if key_fn(r) is not None]
-    missing = [r for r in rows if key_fn(r) is None]
-    return sorted(have, key=key_fn, reverse=direction == "desc") + missing
-
-
-_MAX_AGE_CHOICES = (7, 30, 90, 365, 0)  # 0 = "all"
-
-
-def _int_or(raw: str, default: int) -> int:
-    """A whole number from a query string, or `default` when blank or not a number."""
-    try:
-        return int(raw.strip())
-    except ValueError:
-        return default
-
-
 @router.get("/", response_class=HTMLResponse)
-def job_list(
-    request: Request,
-    profile: Profile = Depends(profile_dep),
-    q: str | None = None,
-    # Strings, not ints: an empty "Lowest match" box sends min_score= and an
-    # int parameter would answer 422 instead of the list.
-    min_score_raw: str = Query("", alias="min_score"),
-    max_age_raw: str = Query("", alias="max_age_days"),
-    remote_only: bool = False,
-    show_unfit: bool = False,
-    sort: str = "score",
-    dir: str = "desc",  # noqa: A002 — matches HTMX query name
-) -> HTMLResponse:
-    if sort not in _SORT_KEYS:
-        sort = "score"
-    if dir not in ("asc", "desc"):
-        dir = "desc"
-    min_score = max(0, min(_int_or(min_score_raw, 0), 100))
-    max_age_days = _int_or(max_age_raw, DEFAULT_MAX_AGE)
-    if max_age_days not in _MAX_AGE_CHOICES:
-        max_age_days = DEFAULT_MAX_AGE
+def job_list(request: Request, profile: Profile = Depends(profile_dep)) -> HTMLResponse:
+    """All of a person's jobs, filtered and sorted, one page at a time.
+
+    Parameters are read by ListQuery.parse: blank or bad numbers fall back to
+    their defaults instead of answering 422.
+    """
+    query = ListQuery.parse(request.query_params)
     rows = list_job_rows(
         profile.db_path,
-        min_score=min_score if min_score else None,
-        max_age_days=max_age_days if max_age_days else None,
+        min_score=query.min_score or None,
+        max_age_days=query.max_age_days or None,
         prefs=prefs_or_none(profile),
+        flags=False,  # found for the shown page only; see page_of
     )
-    if q:
-        ql = q.lower()
-        rows = [r for r in rows if ql in r.company.lower() or ql in r.title.lower()]
-    if remote_only:
-        rows = [r for r in rows if r.remote]
-    # Jobs that fail the person's prefs stay stored (a prefs change can
-    # bring them back) but are hidden unless asked for.
-    unfit_count = sum(not r.fits for r in rows)
-    if not show_unfit:
-        rows = [r for r in rows if r.fits]
-    rows = _sort_rows(rows, sort, dir)
+    listing = page_of(rows, query)
+    base = f"/p/{profile.slug}/"
     ctx = page_context(
         request,
         profile,
-        rows=rows,
-        q=q or "",
-        min_score=min_score,
-        max_age_days=max_age_days,
-        max_age_choices=_MAX_AGE_CHOICES,
-        remote_only=remote_only,
-        show_unfit=show_unfit,
-        unfit_count=unfit_count,
-        filtered=bool(q or min_score or remote_only or max_age_days != DEFAULT_MAX_AGE),
-        sort=sort,
-        dir=dir,
+        query=query,
+        listing=listing,
+        rows=listing.rows,
+        base_url=base,
+        chips=query.chips(base),
+        clear_url=query.clear_url(base),
+        page_numbers=page_numbers(listing.page, listing.pages),
+        max_age_choices=MAX_AGE_CHOICES,
+        per_page_choices=PER_PAGE_CHOICES,
+        pay_choices=PAY_CHOICES,
+        statuses=STATUSES,
+        status_labels=STATUS_LABELS,
+        cautions=CAUTIONS,
+        # Kept for the templates' existing names.
+        q=query.q,
+        min_score=query.min_score,
+        max_age_days=query.max_age_days,
+        remote_only=query.remote_only,
+        show_unfit=query.show_unfit,
+        unfit_count=listing.unfit_count,
+        filtered=query.filtered,
+        sort=query.sort,
+        dir=query.dir,
     )
-    # HTMX swaps target #joblist-wrap (sort clicks) or #job-tbody (filter inputs).
-    # Filter inputs use hx-target="#job-tbody" and request just rows; sort
-    # links target the wrap and request the full table.
+    # Sort links, page links and filters swap #joblist-wrap; a request aimed
+    # at #job-tbody gets just the rows.
     htmx_target = request.headers.get("HX-Target", "")
     if htmx_target == "job-tbody":
         template = "_joblist_rows.html"
@@ -145,8 +111,14 @@ def job_list(
         template = "_joblist_table.html"
     else:
         template = "job_list.html"
+    # A swapped table also refreshes the status counts in the filter form.
+    ctx["oob"] = template == "_joblist_table.html"
     html = get_env(request).get_template(template).render(**ctx)
-    return HTMLResponse(html)
+    response = HTMLResponse(html)
+    if request.headers.get("HX-Request"):
+        # The address bar gets the tidy URL (defaults left out), not every form field.
+        response.headers["HX-Push-Url"] = query.url(base, page=listing.page)
+    return response
 
 
 @router.get("/job/{job_id}", response_class=HTMLResponse)

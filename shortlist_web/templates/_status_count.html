@@ -1,0 +1,2 @@
+{# One status's job count, by id so a table swap can update it out of band. #}
+<span class="chip-count" id="status-count-{{ s }}"{% if oob %} hx-swap-oob="true"{% endif %}>{{ listing.status_counts.get(s, 0) }}</span>

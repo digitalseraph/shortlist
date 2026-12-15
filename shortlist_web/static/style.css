@@ -753,6 +753,70 @@ th[aria-sort="ascending"] .sort-btn, th[aria-sort="descending"] .sort-btn { colo
 .bulk-count { margin-right: auto; }
 .bulk .hint { flex-basis: 100%; margin: 0; text-align: right; }
 
+/* Toggle chips: a checkbox that reads as a pill. The box itself is hidden
+   but still focusable; the pill shows its state and focus ring. */
+.chip-group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); flex-basis: 100%; margin: 0; padding: 0; border: 0; }
+.chip-group legend { float: left; margin-right: var(--space-2); font-weight: 600; font-size: var(--text-sm); color: var(--muted); }
+.toggle-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 2rem;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition: background-color 120ms var(--ease), border-color 120ms var(--ease);
+}
+.toggle-chip input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.toggle-chip:hover { border-color: var(--line-strong); }
+.toggle-chip:has(input:checked) { background: var(--action-tint); border-color: var(--action); color: var(--action); font-weight: 600; }
+.toggle-chip:has(input:focus-visible) { outline: 2px solid var(--action); outline-offset: 2px; }
+.chip-count { min-width: 1.25rem; padding: 0 var(--space-1); border-radius: 999px; background: var(--sunk); color: var(--muted); font-size: var(--text-xs); font-weight: 400; text-align: center; font-variant-numeric: tabular-nums; }
+.toggle-chip:has(input:checked) .chip-count { background: var(--surface); color: var(--action); }
+
+/* Active filters: each one a removable chip above the table */
+.active-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); font-size: var(--text-sm); }
+.active-filters-label { color: var(--muted); }
+.chips { display: contents; list-style: none; }
+.chip-remove {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 1.75rem;
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border-radius: 999px;
+  background: var(--action-tint);
+  color: var(--action);
+  font-weight: 600;
+  text-decoration: none;
+}
+.chip-remove:hover { background: var(--action); color: #fff; }
+.chip-remove svg { flex: none; }
+
+/* Page size and pages */
+.per-page { display: inline-flex; align-items: center; gap: var(--space-2); }
+.per-page select { min-height: 2rem; width: auto; padding-block: 0; }
+.pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); font-size: var(--text-sm); }
+.pager ul { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.pager a, .pager-off, .pager-gap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  min-height: 2rem;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius);
+  font-variant-numeric: tabular-nums;
+}
+.pager a { color: var(--action); text-decoration: none; }
+.pager a:hover { background: var(--action-tint); }
+.pager a[aria-current="page"] { background: var(--action); color: #fff; font-weight: 700; }
+.pager-off, .pager-gap { color: var(--muted); }
+
 /* Empty states: a small line drawing, a sentence, one action */
 .empty-state { padding: var(--space-7) var(--space-5); text-align: center; }
 .empty-state .empty-icon { display: block; margin: 0 auto var(--space-3); color: var(--action); opacity: 0.85; }

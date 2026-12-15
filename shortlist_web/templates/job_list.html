@@ -29,11 +29,11 @@
 
 <form id="job-filters" class="filters panel" action="{{ base }}/" method="get" role="search" aria-label="Filter jobs"
       hx-get="{{ base }}/" hx-target="#joblist-wrap" hx-swap="outerHTML" hx-push-url="true"
-      hx-include="#joblist-wrap [name='sort'], #joblist-wrap [name='dir']"
+      hx-include="#joblist-wrap [name='sort'], #joblist-wrap [name='dir'], #joblist-wrap [name='per_page']"
       hx-trigger="input changed delay:300ms from:#f-q, change">
   <div class="field field-search">
     <label for="f-q">Search</label>
-    <span class="input-icon">{{ icon("search", 18) }}<input type="search" id="f-q" name="q" value="{{ q }}" placeholder="Employer or job title"></span>
+    <span class="input-icon">{{ icon("search", 18) }}<input type="search" id="f-q" name="q" value="{{ q }}" placeholder="Employer, job title or place"></span>
   </div>
   <div class="field">
     <label for="f-min">Lowest match</label>
@@ -49,11 +49,45 @@
       {% endfor %}
     </select>
   </div>
+  <div class="field">
+    <label for="f-pay">Pay at least</label>
+    <select id="f-pay" name="min_pay" aria-describedby="pay-hint">
+      <option value="">Any pay</option>
+      {% for amount in pay_choices %}
+      <option value="{{ amount }}" {% if amount == query.min_pay %}selected{% endif %}>${{ amount // 1000 }}k</option>
+      {% endfor %}
+    </select>
+  </div>
+  {% if listing.sources | length > 1 %}
+  <div class="field">
+    <label for="f-source">Found on</label>
+    <select id="f-source" name="source">
+      <option value="">Every source</option>
+      {% for key, label in listing.sources %}
+      <option value="{{ key }}" {% if key == query.source %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  {% endif %}
   <div class="filter-checks">
     <label class="check"><input type="checkbox" name="remote_only" value="true" {% if remote_only %}checked{% endif %}> Remote only</label>
+    <label class="check"><input type="checkbox" name="has_pay" value="true" {% if query.has_pay %}checked{% endif %}> Pay listed</label>
     <label class="check"><input type="checkbox" name="show_unfit" value="true" {% if show_unfit %}checked{% endif %} aria-describedby="unfit-hint"> Show hidden jobs</label>
   </div>
   <span id="unfit-hint" class="visually-hidden">Jobs that miss your titles, places or pay floor.</span>
+  <span id="pay-hint" class="visually-hidden">Jobs that don't list pay stay unless Pay listed is ticked.</span>
+  <fieldset class="chip-group">
+    <legend>Status</legend>
+    {% for s in statuses %}
+    <label class="toggle-chip"><input type="checkbox" name="status" value="{{ s }}" {% if s in query.statuses %}checked{% endif %}>{{ status_labels[s] }}{% include "_status_count.html" %}</label>
+    {% endfor %}
+  </fieldset>
+  <fieldset class="chip-group">
+    <legend>Hide jobs that mention</legend>
+    {% for key, label in cautions %}
+    <label class="toggle-chip"><input type="checkbox" name="hide" value="{{ key }}" {% if key in query.hide %}checked{% endif %}>{{ label }}</label>
+    {% endfor %}
+  </fieldset>
   <noscript><button type="submit">Filter</button></noscript>
 </form>
 
