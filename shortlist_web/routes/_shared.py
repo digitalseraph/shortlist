@@ -27,6 +27,7 @@ def get_env(request: Request) -> Environment:
     templates_dir: Path = request.app.state.templates_dir
     env = Environment(loader=FileSystemLoader(str(templates_dir)), autoescape=True)
     env.globals["highlighted"] = highlighted
+    env.globals["strong_match"] = STRONG_MATCH
     known: dict[str, str] = getattr(request.app.state, "static_versions", {})
     env.globals["static_url"] = lambda name: static_urls.url(name, known)
     env.filters["ago"] = ago

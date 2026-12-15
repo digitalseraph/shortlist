@@ -112,6 +112,18 @@
     const button = document.getElementById("rerank-selected");
     if (button) button.disabled = !document.querySelector(".job-select:checked");
   });
+  // The legend starts open; once closed it stays closed, even after the
+  // table is swapped by a filter, sort or page change.
+  const LEGEND_KEY = "shortlist.legend";
+  const applyLegend = () => {
+    const legend = document.getElementById("legend");
+    if (legend && localStorage.getItem(LEGEND_KEY) === "closed") legend.open = false;
+  };
+  applyLegend();
+  document.body.addEventListener("htmx:afterSwap", applyLegend);
+  document.addEventListener("toggle", (e) => {
+    if (e.target.id === "legend") localStorage.setItem(LEGEND_KEY, e.target.open ? "open" : "closed");
+  }, true);
   // A click anywhere on a row opens the job, except on the row's own
   // controls or while selecting text. Keyboard users use the title link.
   document.addEventListener("click", (e) => {

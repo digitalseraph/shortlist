@@ -1,3 +1,4 @@
+{% from "_icons.html" import icon %}
 {# A job's match score. Only a job that fits and scores in the top band gets
    the highlighter; the hidden text keeps the meaning off color alone. #}
 {% macro score(value, fits) -%}
@@ -8,4 +9,12 @@
 {%- else -%}
 <span class="score-plain">{{ value }}</span>
 {%- endif -%}
+{%- endmacro %}
+
+
+{# A label found in a posting. Caution and info differ by icon and border,
+   not by colour alone. Works with a Flag or a {"kind", "label"} dict. #}
+{% macro flag(f) -%}
+{%- set name = "circle-alert" if f.kind == "caution" else "info" -%}
+<span class="flag flag-{{ f.kind }}">{{ icon(name, 14, "icon-" ~ name) }}{{ f.label }}</span>
 {%- endmacro %}

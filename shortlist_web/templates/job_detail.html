@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import score %}
+{% from "_macros.html" import score, flag as flag_mark %}
 {% from "_icons.html" import icon %}
 {% block title %}{{ job.title }} at {{ job.company }} - {{ active.display_name }} - Shortlist{% endblock %}
 {% block head %}
@@ -14,7 +14,7 @@
       {% if pay %}<span>{{ pay }}</span>{% endif %}
       {% if job.posted_at %}<span>Posted <time datetime="{{ job.posted_at.isoformat() }}">{{ job.posted_at | ago }}</time></span>{% endif %}
     </p>
-    {% if flags %}<p class="flags">{% for f in flags %}<span class="flag flag-{{ f.kind }}">{{ f.label }}</span>{% endfor %}</p>{% endif %}
+    {% if flags %}<p class="flags">{% for f in flags %}{{ flag_mark(f) }}{% endfor %}</p>{% endif %}
   </div>
 </div>
 {% endblock %}

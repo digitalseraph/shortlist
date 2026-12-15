@@ -1,4 +1,4 @@
-{% from "_macros.html" import score %}
+{% from "_macros.html" import score, flag %}
 {% from "_icons.html" import icon %}
 {% set pay = row.comp_display | replace("—", "") %}
 <tr data-href="/p/{{ active.slug }}/job/{{ row.id }}"{% if not row.fits %} class="unfit"{% endif %}>
@@ -10,7 +10,7 @@
       <span class="job-company">{{ row.company }}</span>
       {% if row.location %}<span>{{ row.location }}</span>{% endif %}
       {% if pay %}<span class="show-sm">{{ pay }}</span>{% endif %}
-      {% for f in row.flags %}<span class="flag flag-{{ f.kind }}">{{ f.label }}</span>{% endfor %}
+      {% for f in row.flags %}{{ flag(f) }}{% endfor %}
     </div>
     {% if not row.fits %}<span class="unfit-note">Hidden: doesn't match your preferences</span>{% endif %}
   </td>

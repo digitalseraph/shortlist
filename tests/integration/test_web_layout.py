@@ -152,7 +152,8 @@ def test_highlighter_marks_only_strong_jobs_that_fit(
     _job(prof, "2", "PACS Analyst", 60)
     _job(prof, "3", "Registered Nurse", 95)  # strong, but doesn't fit
     page = client.get("/p/sam/?show_unfit=true").text
-    assert page.count('class="hl"') == 1
+    rows = page.split('<tbody id="job-tbody">', 1)[1]  # past the legend's own example
+    assert rows.count('class="hl"') == 1
     assert '<span class="hl">88<span class="visually-hidden"> strong match</span>' in page
 
 

@@ -1,0 +1,42 @@
+{# What every mark in the jobs table means, each shown in its real style.
+   Open until the person closes it; job_list.html remembers the choice. #}
+{% from "_macros.html" import score, flag %}
+{% from "_icons.html" import icon %}
+<details class="legend-panel" id="legend" open>
+  <summary>{{ icon("info", 16) }}What the marks mean</summary>
+  <div class="legend-groups">
+    <section aria-labelledby="legend-score">
+      <h3 id="legend-score">Match score</h3>
+      <dl class="legend">
+        <div><dt>{{ score(strong_match, true) }}</dt><dd>Strong match: {{ strong_match }} or higher, and fits your preferences</dd></div>
+        <div><dt>{{ score(60, true) }}</dt><dd>How closely the job fits your resume, out of 100</dd></div>
+        <div><dt>{{ score(none, true) }}</dt><dd>Not compared with your resume yet. Use Score jobs.</dd></div>
+      </dl>
+    </section>
+    <section aria-labelledby="legend-labels">
+      <h3 id="legend-labels">Labels on a job</h3>
+      <dl class="legend">
+        <div><dt>{{ flag({"kind": "caution", "label": "Travel 25%"}) }}</dt><dd>Worth checking before you apply: travel, on-call, nights or weekends, onsite only</dd></div>
+        <div><dt>{{ flag({"kind": "info", "label": "Hybrid"}) }}</dt><dd>Good to know: hybrid, tier 3 support, certification after hire</dd></div>
+      </dl>
+    </section>
+    <section aria-labelledby="legend-status">
+      <h3 id="legend-status">Status</h3>
+      <dl class="legend">
+        <div><dt><span class="badge status-new">New</span></dt><dd>Not acted on yet</dd></div>
+        <div><dt><span class="badge status-tailored">Tailored</span></dt><dd>Resume tailored, not applied</dd></div>
+        <div><dt><span class="badge status-applied">Applied</span> <span class="badge status-screen">Phone screen</span> <span class="badge status-interview">Interview</span></dt><dd>In progress</dd></div>
+        <div><dt><span class="badge status-offer">Offer</span></dt><dd>Offer made</dd></div>
+        <div><dt><span class="badge status-rejected">Rejected</span> <span class="badge status-withdrawn">Withdrawn</span></dt><dd>Closed</dd></div>
+      </dl>
+    </section>
+    <section aria-labelledby="legend-filters">
+      <h3 id="legend-filters">Filters</h3>
+      <dl class="legend">
+        <div><dt><span class="toggle-chip legend-chip">Applied <span class="chip-count">3</span></span></dt><dd>Filter chip: click to show only these. The number is how many jobs it has.</dd></div>
+        <div><dt><span class="chip-remove legend-chip">Remote only{{ icon("x", 14) }}</span></dt><dd>Active filter: click to remove it</dd></div>
+        {% if show_unfit %}<div><dt><span class="legend-unfit">Job title</span></dt><dd>Greyed out: doesn't match your preferences</dd></div>{% endif %}
+      </dl>
+    </section>
+  </div>
+</details>

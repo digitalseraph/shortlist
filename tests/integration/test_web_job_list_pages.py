@@ -177,3 +177,34 @@ def test_page_links_do_not_inherit_the_old_page(client: TestClient) -> None:
     send the wrapper's hidden page and sort fields, and the old page would win."""
     page = _get(client, "per_page=25&page=2")
     assert re.search(r'<div id="joblist-wrap" hx-disinherit="\*"', page)
+
+
+def _legend(page: str) -> str:
+    found = re.search(r'<details class="legend-panel"[^>]*>(.*?)</details>', page, re.S)
+    assert found is not None
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", found.group(1)))
+
+
+def test_legend_is_labelled_and_covers_every_kind_of_mark(client: TestClient) -> None:
+    text = _legend(_get(client))
+    assert "What the marks mean" in text
+    for group in ("Match score", "Labels on a job", "Status", "Filters"):
+        assert group in text, group
+    assert "Strong match" in text and "75" in text
+    assert "Not scored" in text
+    assert "Worth checking before you apply" in text and "Good to know" in text
+    assert "Phone screen" in text and "Offer" in text
+    assert "Greyed out" not in text  # only while hidden jobs are shown
+    assert "Greyed out" in _legend(_get(client, "show_unfit=true"))
+
+
+def test_caution_and_info_labels_look_different(client: TestClient, prof: profiles.Profile) -> None:
+    """Not by colour alone: each kind has its own icon."""
+    _add(prof, 100, title="Engineer A", description_md="Travel up to 25%. Hybrid role.")
+    page = _get(client, "q=Engineer A")
+    caution = re.search(r'<span class="flag flag-caution">(.*?)</span>', page, re.S)
+    info = re.search(r'<span class="flag flag-info">(.*?)</span>', page, re.S)
+    assert caution is not None and "Travel 25%" in caution.group(1)
+    assert info is not None and "Hybrid" in info.group(1)
+    assert "icon-circle-alert" in caution.group(1)
+    assert "icon-info" in info.group(1)

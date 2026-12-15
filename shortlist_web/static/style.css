@@ -84,6 +84,9 @@
   --highlight: #f2b53a;
   --danger: #a3302a;
   --danger-tint: #fbebe9;
+  --caution: #7a3d0c;       /* 7.35 on --caution-tint */
+  --caution-line: #b5651d;  /* 3.79 on --caution-tint, a non-text edge */
+  --caution-tint: #fbeedd;
 
   --side: #2b1527;
   --side-hover: #3a2135;
@@ -667,17 +670,22 @@ p.toast.tone-success::before {
 .status-applied, .status-screen, .status-interview { background: var(--action-tint); color: var(--action); }
 .status-offer { background: var(--action); color: #fff; }
 .status-rejected, .status-withdrawn { background: none; color: var(--muted); font-weight: 400; padding-inline: 0; }
+/* Two kinds of label, told apart by icon, fill and weight, not colour alone:
+   caution (worth checking before applying) is filled and bold; info is quiet. */
 .flag {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
   padding: 0 var(--space-2);
   border-radius: var(--radius);
   font-size: var(--text-sm);
   line-height: 1.5;
   white-space: nowrap;
-  border: 1px solid var(--line-strong);
-  color: var(--ink);
+  border: 1px solid var(--line);
+  color: var(--muted);
 }
-.flag-info { border-color: var(--line); color: var(--muted); }
+.flag .icon { flex: none; }
+.flag-caution { background: var(--caution-tint); border-color: var(--caution-line); color: var(--caution); font-weight: 600; }
 .flags { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0 0 var(--space-4); }
 
 /* ---------------------------------------------------------------------------
@@ -1235,3 +1243,26 @@ tbody th { font-weight: 400; }
   /* No sliding band: a tinted track says "working" without motion. */
   .sp progress:indeterminate { background: var(--action-tint); }
 }
+
+/* Legend: what the marks in the jobs table mean, each in its real styling */
+.legend-panel { border-bottom: 1px solid var(--line); background: var(--action-wash); }
+.legend-panel > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--action);
+  cursor: pointer;
+}
+.legend-panel > summary:hover { text-decoration: underline; }
+.legend-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: var(--space-4) var(--space-6); padding: 0 var(--space-4) var(--space-4); }
+.legend-groups h3 { margin: 0 0 var(--space-2); font-size: var(--text-sm); color: var(--ink); }
+.legend { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; font-size: var(--text-sm); color: var(--muted); }
+.legend > div { display: grid; grid-template-columns: 7.5rem 1fr; align-items: center; gap: var(--space-3); }
+.legend dt { display: flex; flex-wrap: wrap; gap: var(--space-1); font-variant-numeric: tabular-nums; color: var(--ink); }
+.legend dd { margin: 0; font-family: inherit; word-break: normal; }
+.legend .hl, .legend .score-plain { font-size: var(--text-md); }
+.legend-chip { pointer-events: none; }
+.legend-unfit { color: var(--muted); font-weight: 700; }
