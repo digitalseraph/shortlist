@@ -28,6 +28,7 @@ from pathlib import Path
 from shortlist.config import Prefs
 from shortlist.models import RawJob
 from shortlist.ranker.hard_filter import title_may_fit
+from shortlist.sources._comp import with_comp_from_description
 from shortlist.sources._ratelimit import RateLimitHit
 from shortlist.sources.ats.applitrack import AppliTrackSource
 from shortlist.sources.ats.ashby import AshbySource
@@ -275,7 +276,7 @@ class _Search:
 
     def _save(self, name: str, job: RawJob) -> None:
         try:
-            store_db.upsert_job(self.db_path, job)
+            store_db.upsert_job(self.db_path, with_comp_from_description(job))
         except Exception as e:  # noqa: BLE001 - one bad job never ends the search
             self.report(f"fetch[{name}]: could not save a job ({job.url}): {e}", "warning")
             return

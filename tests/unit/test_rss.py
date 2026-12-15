@@ -20,3 +20,15 @@ def test_parse_sample_rss():
 def test_parse_empty_feed():
     jobs = parse_feed("<rss><channel></channel></rss>", feed_url="x")
     assert jobs == []
+
+
+def test_keeps_the_whole_summary_so_late_salaries_are_read():
+    """We Work Remotely puts the salary near the end of long summaries."""
+    body = "<p>About us.</p>" * 300 + "<p>Salary: $175,000 - $220,000</p>"
+    feed = (
+        "<rss><channel><title>WWR</title><item><title>Senior Engineer</title>"
+        f"<link>https://example.com/1</link><description><![CDATA[{body}]]></description>"
+        "</item></channel></rss>"
+    )
+    [job] = parse_feed(feed, feed_url="https://wwr.example/feed.rss")
+    assert "$175,000" in (job.description_md or "")

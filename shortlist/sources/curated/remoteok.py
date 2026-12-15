@@ -34,7 +34,7 @@ def parse_job(item: dict[str, Any]) -> RawJob | None:
         remote=True,
         comp_min=item.get("salary_min"),
         comp_max=item.get("salary_max"),
-        description_md=str(item.get("description") or "")[:2000] or None,
+        description_md=str(item.get("description") or "") or None,
     )
 
 

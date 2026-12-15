@@ -16,6 +16,10 @@ from shortlist.sources.base import Source
 
 logger = logging.getLogger(__name__)
 
+# Only the opening of a summary decides remote: further down, 'remote' is
+# as likely to be 'no remote work' as a description of the job.
+REMOTE_SCAN_CHARS = 2000
+
 
 def _entry_to_rawjob(entry: Any, *, channel_title: str, feed_url: str) -> RawJob | None:
     title = str(entry.get("title") or "").strip()
@@ -23,7 +27,8 @@ def _entry_to_rawjob(entry: Any, *, channel_title: str, feed_url: str) -> RawJob
     if not title or not link:
         return None
     guid = str(entry.get("id") or entry.get("guid") or link)
-    summary = str(entry.get("summary") or entry.get("description") or "")[:2000]
+    # Kept whole: feeds like We Work Remotely put the salary near the end.
+    summary = str(entry.get("summary") or entry.get("description") or "")
 
     posted_at = datetime.now(UTC)
     time_tuple = entry.get("published_parsed") or entry.get("updated_parsed")
@@ -32,7 +37,7 @@ def _entry_to_rawjob(entry: Any, *, channel_title: str, feed_url: str) -> RawJob
         posted_at = datetime(yr, mo, dy, hr, mn, sc, tzinfo=UTC)
 
     location_marker = ""
-    if "remote" in summary.lower():
+    if "remote" in summary[:REMOTE_SCAN_CHARS].lower():
         location_marker = "Remote"
 
     feed_host = urlparse(feed_url).netloc or "rss"

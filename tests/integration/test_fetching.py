@@ -362,3 +362,20 @@ def test_cli_and_worker_both_use_the_engine(
 
     assert result.exit_code == 0, result.output
     assert calls == [str(prof.db_path), str(db)]
+
+
+def test_saved_jobs_get_pay_from_their_description(db: Path) -> None:
+    """Boards like Ashby print the salary only in the description."""
+
+    class Posting(Source):
+        name = "posting"
+
+        def fetch(self, since: datetime | None) -> Iterator[RawJob]:  # noqa: ARG002
+            yield _raw("posting", 1).model_copy(
+                update={"description_md": "<p>Salary range: $150,000&ndash;$180,000</p>"}
+            )
+
+    _run(db, [Posting()])
+
+    [job] = store_db.list_jobs(db)
+    assert (job.comp_min, job.comp_max) == (150000, 180000)

@@ -168,8 +168,8 @@ def test_to_raw_job_maps_fields_and_parses_pay_items_before_body() -> None:
     assert raw.title == "Imaging Workflow Specialist"
     assert str(raw.url) == hit.url
     assert raw.posted_at == datetime(2024, 12, 13, 22, 3, 59, 286000, tzinfo=UTC)
-    # $26.60/hr annualised; the body's "20-50 lbs" must not be read as pay.
-    assert (raw.comp_min, raw.comp_max) == (26 * 2080, 26 * 2080)
+    # $26.60/hr annualised, cents kept; the body's "20-50 lbs" must not be read as pay.
+    assert (raw.comp_min, raw.comp_max) == (55_328, 55_328)
     assert raw.remote is False
 
 
