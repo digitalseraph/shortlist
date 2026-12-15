@@ -70,3 +70,19 @@ def test_ashby_source_yields_namespaced_external_id():
     src = AshbySource(companies={"acme": "Acme Corp"})
     out = list(src.fetch(since=None))
     assert out[0].external_id == "acme:ash-uuid-1"
+
+
+def test_normalize_trusts_ashby_is_remote():
+    """Linear lists remote jobs by region ("North America"), flagged with isRemote."""
+    job = {
+        "id": "ash-uuid-3",
+        "title": "Senior Fullstack Engineer",
+        "location": "North America",
+        "isRemote": True,
+        "descriptionHtml": "<p>Stuff.</p>",
+        "jobUrl": "https://jobs.ashbyhq.com/acme/ash-uuid-3",
+        "publishedAt": "2026-04-26T14:30:00.000Z",
+    }
+    assert _normalize(job, company="Acme").remote is True
+    job["isRemote"] = False
+    assert _normalize(job, company="Acme").remote is False

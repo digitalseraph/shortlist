@@ -29,6 +29,7 @@ from tenacity import (
 
 from shortlist.models import RawJob
 from shortlist.sources._comp import parse_comp_from_text
+from shortlist.sources._remote import says_remote
 from shortlist.sources.base import Source
 
 logger = logging.getLogger(__name__)
@@ -82,10 +83,6 @@ def _strip_html(s: str) -> str:
     return _TAG_RE.sub("", html.unescape(unquote(s))).strip()
 
 
-def _is_remote(loc: str) -> bool:
-    return "remote" in loc.lower()
-
-
 def _normalize(job: dict[str, Any], *, company: str) -> RawJob:
     location = (job.get("location") or {}).get("name") or ""
     description = _strip_html(job.get("content") or "") or None
@@ -98,7 +95,7 @@ def _normalize(job: dict[str, Any], *, company: str) -> RawJob:
         url=job["absolute_url"],
         posted_at=datetime.fromisoformat(job["updated_at"]),
         location=location or None,
-        remote=_is_remote(location),
+        remote=says_remote(job["title"], location),
         comp_min=comp_min,
         comp_max=comp_max,
         description_md=description,

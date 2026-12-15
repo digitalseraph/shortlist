@@ -25,15 +25,12 @@ from tenacity import (
 
 from shortlist.models import RawJob
 from shortlist.sources._comp import parse_comp_from_text
+from shortlist.sources._remote import says_remote
 from shortlist.sources.base import Source
 
 logger = logging.getLogger(__name__)
 
 _BASE = "https://api.lever.co/v0/postings"
-
-
-def _is_remote(loc: str) -> bool:
-    return "remote" in loc.lower()
 
 
 def _extract_lever_comp(posting: dict[str, Any]) -> tuple[int | None, int | None]:
@@ -65,7 +62,7 @@ def _normalize(posting: dict[str, Any], *, company: str) -> RawJob:
         url=posting["hostedUrl"],
         posted_at=datetime.fromtimestamp(int(posting["createdAt"]) / 1000, tz=UTC),
         location=location or None,
-        remote=_is_remote(location),
+        remote=posting.get("workplaceType") == "remote" or says_remote(posting["text"], location),
         comp_min=comp_min,
         comp_max=comp_max,
         description_md=description,

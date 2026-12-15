@@ -24,6 +24,7 @@ from tenacity import (
 )
 
 from shortlist.models import RawJob
+from shortlist.sources._remote import says_remote
 from shortlist.sources.base import Source
 
 logger = logging.getLogger(__name__)
@@ -35,10 +36,6 @@ _COMP_RE = re.compile(r"\$([\d.]+)\s*([km])?\s*[–-]\s*\$?([\d.]+)\s*([km])?", 
 
 def _strip_html(s: str) -> str:
     return _TAG_RE.sub("", html.unescape(s)).strip()
-
-
-def _is_remote(loc: str) -> bool:
-    return "remote" in loc.lower()
 
 
 def _parse_money(num: str, unit: str | None) -> int:
@@ -70,7 +67,7 @@ def _normalize(job: dict[str, Any], *, company: str) -> RawJob:
         url=job["jobUrl"],
         posted_at=datetime.fromisoformat(job["publishedAt"].replace("Z", "+00:00")),
         location=location or None,
-        remote=_is_remote(location),
+        remote=bool(job.get("isRemote")) or says_remote(job["title"], location),
         comp_min=comp_min,
         comp_max=comp_max,
         description_md=_strip_html(job.get("descriptionHtml") or "") or None,

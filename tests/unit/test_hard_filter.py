@@ -170,3 +170,28 @@ def test_title_may_fit_mirrors_the_title_gate():
     # With description keywords the description decides, so every title stays in play.
     keyword_prefs = _prefs(titles=["PACS"], seniority=[], description_keywords=["Radiant"])
     assert title_may_fit("Systems Analyst III", keyword_prefs) is True
+
+
+def test_seniority_alone_does_not_pass_the_title_check():
+    """'Senior Solutions Architect' is senior, but not a title the person wants."""
+    prefs = _prefs(titles=["Software Engineer"])
+    assert passes(_job(title="Senior Solutions Architect"), prefs) is False
+    assert passes(_job(title="Senior Software Engineer"), prefs) is True
+
+
+def test_title_may_fit_needs_a_title_match():
+    from shortlist.ranker.hard_filter import title_may_fit
+
+    prefs = _prefs(titles=["Software Engineer"])
+    assert title_may_fit("Senior Support Engineer", prefs) is False
+    assert title_may_fit("Senior Software Engineer", prefs) is True
+
+
+def test_remote_job_limited_to_another_country_fails():
+    assert passes(_job(location="Remote, United Kingdom"), _prefs()) is False
+    assert passes(_job(location="Remote - India"), _prefs()) is False
+
+
+def test_remote_job_open_to_the_us_passes():
+    for location in ("Remote", "Remote, Canada; Remote, United States", "North America"):
+        assert passes(_job(location=location), _prefs()) is True, location

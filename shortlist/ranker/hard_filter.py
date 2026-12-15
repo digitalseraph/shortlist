@@ -2,19 +2,24 @@
 
 A job `passes` only if all of the following hold:
   - At least one preferred title matches as a case-insensitive substring of job.title,
-    or one of `description_keywords` appears in job.description_md.
+    or one of `description_keywords` appears in job.description_md. A seniority
+    word alone is not enough: "Senior Solutions Architect" is senior, but it is
+    not a "Software Engineer".
   - At least one preferred seniority appears in job.title (case-insensitive),
     unless the seniority list is empty.
   - No `exclude_keywords` appears (case-insensitive) in title or description.
   - Location is acceptable: `job.remote` and `prefs.remote_ok`, OR
     `job.location` substring-matches one of `prefs.locations`, or carries
-    LOCAL_EMPLOYER_TAG (an employer the person marked as local).
+    LOCAL_EMPLOYER_TAG (an employer the person marked as local). A location
+    naming only places abroad ("Remote, Poland") fails, unless the person
+    listed a place abroad themselves.
   - Compensation: if `job.comp_max` is known, it must be >= `prefs.comp_floor_usd`.
     Unknown compensation passes (ATS often omits it).
 """
 
 from __future__ import annotations
 
+from shortlist import places
 from shortlist.config import Prefs
 from shortlist.models import LOCAL_EMPLOYER_TAG, Job
 
@@ -36,7 +41,7 @@ def title_may_fit(title: str, prefs: Prefs) -> bool:
         return False  # the seniority gate reads only the title
     if not prefs.titles or prefs.description_keywords:
         return True
-    return _ci_any(prefs.titles, title) or _ci_any(prefs.seniority, title)
+    return _ci_any(prefs.titles, title)
 
 
 def passes(job: Job, prefs: Prefs) -> bool:
@@ -47,14 +52,12 @@ def passes(job: Job, prefs: Prefs) -> bool:
     if _ci_any(prefs.exclude_keywords, text):
         return False
 
-    # Title preference is a soft hint; seniority is the hard gate.
     # A job passes the title check if the titles list is empty, any preferred
-    # title is a substring of the job title, the seniority already matches, OR
-    # the description mentions a keyword (for generic titles).
+    # title is a substring of the job title, OR the description mentions a
+    # keyword (for generic titles).
     if (
         prefs.titles
         and not _ci_any(prefs.titles, title)
-        and not _ci_any(prefs.seniority, title)
         and not _ci_any(prefs.description_keywords, desc)
     ):
         return False
@@ -66,6 +69,14 @@ def passes(job: Job, prefs: Prefs) -> bool:
 
     # Beats the local-employer tag: Wellstar is local, its Augusta hospitals aren't.
     if job.location and _ci_any(prefs.exclude_locations, job.location):
+        return False
+
+    # "Remote" in the person's locations would otherwise let "Remote, Poland" through.
+    if (
+        job.location
+        and places.outside_us(job.location)
+        and not any(places.outside_us(loc) for loc in prefs.locations)
+    ):
         return False
 
     location_ok = (job.remote and prefs.remote_ok) or (

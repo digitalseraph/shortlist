@@ -24,6 +24,11 @@ from shortlist.sources._remote import says_remote
         ("Teacher", "Austin, TX", "This is not a remote position.", False),
         ("Nurse", "Albany, NY", "Non-remote, on site only.", False),
         ("Remote Sensing Analyst", "Denver, CO", "", True),  # wording wins; filter decides fit
+        # Employers' own words for remote, trusted only in the location.
+        ("Senior SRE", "Home based - Americas", "", True),
+        ("Senior Software Engineer", "Distributed", "", True),
+        ("Engineer", "Anywhere", "", True),
+        ("Distributed Systems Engineer", "Austin, TX", "", False),
     ],
 )
 def test_says_remote(title: str, location: str, description: str, expected: bool) -> None:

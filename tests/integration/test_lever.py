@@ -66,3 +66,18 @@ def test_lever_source_fetch_yields_normalized():
     assert len(out) == 2
     assert out[0].external_id == "acme:lev_001"
     assert out[0].company == "Acme Corp"
+
+
+def test_normalize_trusts_lever_workplace_type():
+    """Lever says remote in `workplaceType` even when the location is a city."""
+    posting = {
+        "id": "lev_002",
+        "text": "Senior Engineer",
+        "hostedUrl": "https://jobs.lever.co/acme/lev_002",
+        "categories": {"location": "Atlanta, GA"},
+        "workplaceType": "remote",
+        "createdAt": 1745580000000,
+    }
+    assert _normalize(posting, company="Acme").remote is True
+    posting["workplaceType"] = "hybrid"
+    assert _normalize(posting, company="Acme").remote is False
