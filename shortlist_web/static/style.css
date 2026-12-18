@@ -1277,24 +1277,66 @@ tbody th { font-weight: 400; }
 .legend-unfit { color: var(--muted); font-weight: 700; }
 
 /* Help page: a sticky contents list beside the topics, one column on narrow screens. */
-.help-layout { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+.help-layout { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: var(--space-5); align-items: start; }
 .help-toc { position: sticky; top: var(--space-5); }
 .help-toc h2 { margin: 0 0 var(--space-2); font-size: var(--text-sm); color: var(--muted); }
-.help-toc ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+.help-toc ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.help-toc a { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); border-radius: var(--radius); text-decoration: none; color: var(--ink); }
+.help-toc a .icon { color: var(--action); flex: none; }
+.help-toc a:hover { background: var(--action-tint); }
 .help-body { min-width: 0; }
-.help-body section { scroll-margin-top: var(--space-5); }
-.help-body section > h2:first-child { margin-top: 0; }
+.help-section { scroll-margin-top: var(--space-5); }
+/* The section a link lands on is marked by a bar in the highlighter yellow. */
+.help-section:target { box-shadow: inset 4px 0 0 var(--highlight); }
+.help-section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-3); }
+.help-section-head h2 { display: flex; align-items: center; gap: var(--space-3); margin: 0; }
+.help-icon { display: inline-grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: var(--radius); background: var(--action-tint); color: var(--action); flex: none; }
+.help-body h3 { margin: var(--space-5) 0 var(--space-2); }
 .help-body ul, .help-body ol { max-width: var(--measure); padding-left: var(--space-5); }
 .help-body li + li { margin-top: var(--space-1); }
-.help-terms { max-width: var(--measure); grid-template-columns: 12rem minmax(0, 1fr); font-size: inherit; gap: var(--space-2) var(--space-4); }
+.help-terms { max-width: calc(var(--measure) + 12rem); grid-template-columns: 12rem minmax(0, 1fr); font-size: inherit; gap: var(--space-2) var(--space-4); }
 .help-terms dt { color: var(--ink); }
 .help-terms dd { font-family: inherit; word-break: normal; }
+.help-tip, .help-warn { max-width: var(--measure); padding: var(--space-2) var(--space-3); border-radius: var(--radius); }
+.help-tip { background: var(--action-wash); border-left: 3px solid var(--action); }
+.help-warn { background: var(--danger-tint); border-left: 3px solid var(--danger); color: var(--danger); font-weight: 600; }
+
+/* How it works: the five steps read left to right, then wrap. */
+.help-body .help-flow { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--space-3); padding: 0; max-width: none; counter-reset: step; }
+.help-body .help-flow li { display: grid; gap: var(--space-1); align-content: start; margin: 0; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--action-wash); counter-increment: step; }
+.help-flow li .icon { color: var(--action); }
+.help-flow strong::before { content: counter(step) ". "; color: var(--muted); font-weight: 600; }
+.help-flow span { color: var(--muted); font-size: var(--text-sm); }
+
+/* Common questions: each opens in place. */
+.help-faq { display: grid; gap: var(--space-2); max-width: calc(var(--measure) + 4rem); }
+.help-faq details { margin: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.help-faq summary { cursor: pointer; padding: var(--space-3); font-weight: 600; list-style: none; display: flex; justify-content: space-between; gap: var(--space-3); }
+.help-faq summary::-webkit-details-marker { display: none; }
+.help-faq summary::after { content: "+"; color: var(--action); font-weight: 700; }
+.help-faq details[open] summary::after { content: "\2212"; }
+.help-faq summary:hover { background: var(--action-wash); }
+.help-faq details > :not(summary) { margin: 0 var(--space-3) var(--space-3); }
+
+.help-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--space-2) var(--space-5); max-width: calc(var(--measure) + 4rem); }
+.help-columns h3 { margin-top: 0; }
+
+/* "Help with this page" in each page's header band. */
+.page-band-inner:has(.help-link) { display: flex; align-items: flex-start; gap: var(--space-3) var(--space-5); }
+.page-band-main { flex: 1 1 auto; min-width: 0; }
+.help-link { display: inline-flex; align-items: center; gap: var(--space-1); flex: none; font-size: var(--text-sm); white-space: nowrap; }
+
 @media (max-width: 900px) {
   .help-layout { grid-template-columns: 1fr; }
   .help-toc { position: static; }
-  .help-toc ul { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); }
+  .help-toc ul { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+  .page-band-inner:has(.help-link) { flex-direction: column-reverse; gap: var(--space-2); }
 }
 @media (max-width: 540px) {
-  .help-terms { grid-template-columns: 1fr; }
-  .help-terms dd { margin-bottom: var(--space-2); }
+  .help-terms { grid-template-columns: 1fr; gap: 0; }
+  .help-terms dd { margin-bottom: var(--space-3); }
+}
+@media (max-width: 760px) {
+  /* Clear the sticky top bar when a link jumps to a section. */
+  .help-section { scroll-margin-top: 5rem; }
 }

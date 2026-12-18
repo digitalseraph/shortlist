@@ -226,6 +226,7 @@ def _render_detail(
                 pay=format_comp(job.comp_min, job.comp_max).replace("—", ""),
                 allowed_next=in_status_order(allowed_next(job.status)),
                 back_href=_back_to_jobs(request, profile),
+                help_anchor="job",
                 error=error,
                 **_materials_context(request, profile, job_id),
                 **_study_context(profile, job_id),

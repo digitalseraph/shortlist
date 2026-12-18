@@ -103,7 +103,11 @@
     <div class="scrim" data-close-menu hidden></div>
     <div class="main-col">
       <main id="main" tabindex="-1">
-        {% if self.head() | trim %}<header class="page-band"><div class="page-band-inner">{% block head %}{% endblock %}</div></header>{% endif %}
+        {# help_anchor (from page_context) is this page's section of the help page. #}
+        {% if self.head() | trim %}<header class="page-band"><div class="page-band-inner">
+          <div class="page-band-main">{% block head %}{% endblock %}</div>
+          {% if help_anchor %}<a class="help-link" href="{{ base }}/help#{{ help_anchor }}">{{ icon("circle-help", 16) }}Help with this page</a>{% endif %}
+        </div></header>{% endif %}
         <div class="page-body">
           <div aria-live="polite">{% include "_activity.html" %}</div>
           {% if from_start and step %}{% include "_step_banner.html" %}{% endif %}

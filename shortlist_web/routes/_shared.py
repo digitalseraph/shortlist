@@ -175,7 +175,7 @@ def page_context(request: Request, profile: Profile, **extra: object) -> dict[st
     visible = profiles.list_profiles()
     if account is not None and not account.admin:
         visible = [p for p in visible if account.can_see(p.slug)]
-    return {
+    context: dict[str, object] = {
         "request": request,
         "active": profile,
         "account": account,
@@ -190,6 +190,9 @@ def page_context(request: Request, profile: Profile, **extra: object) -> dict[st
         "step": setup.step(step_key) if from_start and step_key else None,
         **extra,
     }
+    # After `extra`, so pages that pass their own section (People, Logins) count.
+    context.setdefault("help_anchor", _HELP_ANCHORS.get(str(context["section"]), ""))
+    return context
 
 
 # The Jobs list's default "Posted within" window, in days.
@@ -231,6 +234,20 @@ def nav_counts(profile: Profile) -> NavCounts:
 
 # Which sidebar link a path belongs to; a job's detail page is part of Jobs.
 _SECTIONS = {"": "jobs", "job": "jobs"}
+# Each sidebar section's part of the help page (`help.html` ids). A page can
+# pass its own `help_anchor` to page_context, as a job's page does.
+_HELP_ANCHORS = {
+    "jobs": "jobs",
+    "applications": "applications",
+    "resume": "resume",
+    "sources": "sources",
+    "settings": "preferences",
+    "costs": "costs",
+    "logs": "logs",
+    "start": "how",
+    "people": "account",
+    "logins": "account",
+}
 # The checklist step each guided page (?from=start) helps with.
 _STEP_FOR_SECTION = {"resume": "resume", "settings": "prefs", "sources": "sources"}
 # Where a save may send the person afterwards. Never a free-form URL.
