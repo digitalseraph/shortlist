@@ -26,6 +26,7 @@ from shortlist_web.routes import (
     sources,
     start,
 )
+from shortlist_web.routes import help as help_router
 from shortlist_web.routes import places as places_router
 from shortlist_web.routes import profiles as profiles_router
 
@@ -141,6 +142,7 @@ def create_app(extra_hosts: Iterable[str] = ()) -> FastAPI:
         logs.router,
         sources.router,
         start.router,
+        help_router.router,
     ):
         app.include_router(router, prefix="/p/{slug}")
 

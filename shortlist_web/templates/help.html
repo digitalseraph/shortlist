@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{# What each page does. Button and field names match the pages word for word,
+   so a person can find what they read about. #}
+{% block title %}Help - Shortlist{% endblock %}
+{% block head %}
+<div class="page-head">
+  <div>
+    <h1>Help</h1>
+    <p class="lead">What each page does and how to use it.</p>
+  </div>
+</div>
+{% endblock %}
+{% block content %}
+{% set base = "/p/" ~ active.slug %}
+{% set topics = [
+  ("how", "How Shortlist works"),
+  ("jobs", "Jobs"),
+  ("job", "A job's page"),
+  ("applications", "Applications"),
+  ("resume", "Resume"),
+  ("sources", "Sources"),
+  ("preferences", "Preferences"),
+  ("costs", "Costs"),
+  ("logs", "Logs"),
+  ("account", "People and signing in"),
+] %}
+<div class="help-layout">
+  <nav class="help-toc" aria-labelledby="toc-heading">
+    <h2 id="toc-heading">On this page</h2>
+    <ul>
+      {% for id, label in topics %}<li><a href="#{{ id }}">{{ label }}</a></li>{% endfor %}
+    </ul>
+  </nav>
+
+  <div class="help-body">
+    <section class="panel panel-pad" id="how" aria-labelledby="how-h">
+      <h2 id="how-h">How Shortlist works</h2>
+      <ol>
+        <li><strong>Find new jobs</strong> searches the job sites you switched on under <a href="{{ base }}/sources">Sources</a>.</li>
+        <li>Each job is scored against your resume, out of 100. This is free and runs on its own after every search.</li>
+        <li>Jobs that miss your <a href="{{ base }}/settings">Preferences</a> are hidden, so the Jobs page shows the ones that fit.</li>
+        <li>Open a job to read it, tailor your resume and cover letter for it, and make a study list.</li>
+        <li>Track where each application stands on the <a href="{{ base }}/applications">Applications</a> board.</li>
+      </ol>
+      <p>New here? <a href="{{ base }}/start">Getting started</a> walks through setup in six steps.</p>
+    </section>
+
+    <section class="panel panel-pad" id="jobs" aria-labelledby="jobs-h">
+      <h2 id="jobs-h">Jobs</h2>
+      <p>The <a href="{{ base }}/">Jobs</a> page lists every job that fits you, best match first.</p>
+      <h3>Buttons at the top</h3>
+      <dl class="help-terms">
+        <dt>Find new jobs</dt><dd>Searches your sources for new postings, then scores them. It takes a few minutes, and you can keep working while it runs.</dd>
+        <dt>Score jobs</dt><dd>Compares jobs with your resume again. Use it after you change your resume. Free.</dd>
+      </dl>
+      <h3>Filters</h3>
+      <dl class="help-terms">
+        <dt>Search</dt><dd>Words in the job title, company or location.</dd>
+        <dt>Lowest match</dt><dd>Only jobs scoring at least this much.</dd>
+        <dt>Posted within</dt><dd>How recent a posting must be.</dd>
+        <dt>Pay at least</dt><dd>Only jobs that list at least this much pay.</dd>
+        <dt>Found on</dt><dd>Only jobs from one source.</dd>
+        <dt>Remote only</dt><dd>Only remote jobs.</dd>
+        <dt>Pay listed</dt><dd>Only jobs that say what they pay.</dd>
+        <dt>Show hidden jobs</dt><dd>Also show jobs that don't match your preferences. They appear greyed out.</dd>
+        <dt>Status</dt><dd>Click a status chip to show only those jobs. The number is how many jobs have that status.</dd>
+        <dt>Hide jobs that mention</dt><dd>Hide jobs that ask for things like travel, on-call, nights or weekends, or working onsite only.</dd>
+      </dl>
+      <p>Filters you've set show above the table as chips. Click a chip to remove that filter, or <strong>Clear all</strong> to remove every one.</p>
+      <h3>Sorting and pages</h3>
+      <p>Click a column heading to sort by it, and click again to reverse the order. Sorting covers every job that matches your filters, not only the page you're on.</p>
+      <p>Use <strong>Show</strong> to choose how many jobs appear on a page: 25, 50, 100, 200, 500 or 1000. The page links are below the table.</p>
+      <h3>Marks in the table</h3>
+      <p>A highlighted score is a strong match. Labels on a job are either worth checking before you apply, like travel, or good to know, like hybrid. Open <strong>What the marks mean</strong> above the table for the full key.</p>
+      <h3>Double-checking with AI</h3>
+      <p>Tick the jobs you want a second opinion on, then press <strong>Double-check ticked jobs with AI</strong>. The AI reads each job and your resume and updates the score. This costs a little; see <a href="#costs">Costs</a>.</p>
+      <h3>Clean up</h3>
+      <p><strong>Delete jobs you haven't tailored</strong> removes every job you haven't tailored a resume for. Tailored jobs and your applications stay. This can't be undone.</p>
+    </section>
+
+    <section class="panel panel-pad" id="job" aria-labelledby="job-h">
+      <h2 id="job-h">A job's page</h2>
+      <p>Click a job's title to open it.</p>
+      <dl class="help-terms">
+        <dt>Job description</dt><dd>The full posting. <strong>View posting</strong> opens the original on the employer's site.</dd>
+        <dt>Tailor resume</dt><dd>Writes a resume and a cover letter for this job, starting from your resume, plus notes for you. It takes about a minute. Download them as files, or copy the text. Costs a little.</dd>
+        <dt>Study list</dt><dd>Shows which requirements you already meet, which to describe differently, and what to read up on before a screening. Costs a little.</dd>
+        <dt>Track this job</dt><dd>Sets the job's status, such as Applied or Interview. The job then shows on the Applications board.</dd>
+      </dl>
+    </section>
+
+    <section class="panel panel-pad" id="applications" aria-labelledby="applications-h">
+      <h2 id="applications-h">Applications</h2>
+      <p>The <a href="{{ base }}/applications">Applications</a> board has a column for each status: Tailored, Applied, Phone screen, Interview, Offer, Rejected and Withdrawn.</p>
+      <p>When something changes, drag the card to its new column, or use <strong>Move to</strong> on the card.</p>
+    </section>
+
+    <section class="panel panel-pad" id="resume" aria-labelledby="resume-h">
+      <h2 id="resume-h">Resume</h2>
+      <p>Shortlist compares every job with the resume marked <strong>In use</strong>, and tailoring starts from it.</p>
+      <dl class="help-terms">
+        <dt>Upload a file</dt><dd>PDF, Word, Markdown or text, up to 2 MB. Check the text, then press <strong>Save</strong>. Nothing is saved until you do.</dd>
+        <dt>Edit the text</dt><dd>Start a heading with # and a bullet with -. Leave a blank line between sections.</dd>
+        <dt>Save as a new copy</dt><dd>Keeps the original and saves your changes under a new name, for example one resume per kind of job.</dd>
+        <dt>Use this one</dt><dd>Makes that resume the one jobs are compared with.</dd>
+        <dt>Download PDF or Word</dt><dd>A formatted copy of the last saved version, so save first.</dd>
+      </dl>
+    </section>
+
+    <section class="panel panel-pad" id="sources" aria-labelledby="sources-h">
+      <h2 id="sources-h">Sources</h2>
+      <p><a href="{{ base }}/sources">Sources</a> chooses where <strong>Find new jobs</strong> looks: job boards, company career sites and feeds.</p>
+      <ul>
+        <li>A source runs when it's switched on and has something to search, such as a company name or a search term under <strong>Settings</strong>.</li>
+        <li>Switching a source off keeps what you typed in it.</li>
+        <li>Each source shows how many jobs it has found and when it last searched.</li>
+        <li>If a site asks Shortlist to slow down, that site is paused for a while and shows <strong>Paused until</strong>. <strong>Try now</strong> ends the pause, so the next search tries it again.</li>
+      </ul>
+      <p>Hospitals and clinics often use Workday or iCIMS career sites, and schools use AppliTrack. For anything else, try LinkedIn or Indeed searches.</p>
+    </section>
+
+    <section class="panel panel-pad" id="preferences" aria-labelledby="preferences-h">
+      <h2 id="preferences-h">Preferences</h2>
+      <p><a href="{{ base }}/settings">Preferences</a> say what you're looking for and where. Jobs that miss them are hidden on the Jobs page. Put one item per line in the text boxes.</p>
+      <dl class="help-terms">
+        <dt>Job titles</dt><dd>A job is kept when its title contains one of these.</dd>
+        <dt>Also keep jobs whose description mentions</dt><dd>For employers that use generic titles.</dd>
+        <dt>Seniority words</dt><dd>Words like senior or lead. Leave empty to skip this check.</dd>
+        <dt>Exclude jobs mentioning</dt><dd>Hides jobs that use any of these words.</dd>
+        <dt>Lowest yearly pay</dt><dd>Hides jobs whose top listed salary is lower. Leave 0 to see every job.</dd>
+        <dt>Search in</dt><dd>Where the job sites are searched.</dd>
+        <dt>Remote jobs are OK</dt><dd>Keeps remote jobs as well as the places below.</dd>
+        <dt>Keep jobs located in</dt><dd>A state like GA or a town name both work.</dd>
+        <dt>Never keep jobs located in</dt><dd>Beats everything above.</dd>
+      </dl>
+      <p><strong>Suggested titles</strong> lists titles from jobs you acted on. Add one to match it by title from then on.</p>
+    </section>
+
+    <section class="panel panel-pad" id="costs" aria-labelledby="costs-h">
+      <h2 id="costs-h">Costs</h2>
+      <p>Finding new jobs and scoring them are always free. These cost a little each time, paid from one shared AI budget:</p>
+      <ul>
+        <li>Double-checking jobs with AI</li>
+        <li>Tailoring a resume and cover letter</li>
+        <li>Study lists</li>
+      </ul>
+      <p><a href="{{ base }}/costs">Costs</a> shows what each person has spent and how much of the budget is left. When a daily or monthly limit is reached, these features pause until the next day or month.</p>
+    </section>
+
+    <section class="panel panel-pad" id="logs" aria-labelledby="logs-h">
+      <h2 id="logs-h">Logs</h2>
+      <p><a href="{{ base }}/logs">Logs</a> lists every job search, scoring and tailoring run, newest first. Open one to see each step, which helps when a search finds fewer jobs than expected.</p>
+      <p>While something is running, a bar at the top of each page shows its progress. Open <strong>Details</strong> on it to follow along, or stop a run that's taking too long.</p>
+    </section>
+
+    <section class="panel panel-pad" id="account" aria-labelledby="account-h">
+      <h2 id="account-h">People and signing in</h2>
+      <p>Each person has their own resume, preferences, sources and jobs. Switch between the people you can see with <strong>Person</strong> at the top of the menu.</p>
+      <p><strong>Sign out</strong> is at the bottom of the menu.</p>
+      {% if is_admin %}
+      <p>As an admin, you can add or remove people under <a href="/profiles">People</a>, and manage who can sign in, and which people they can see, under <a href="/logins">Logins</a>.</p>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

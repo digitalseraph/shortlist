@@ -1275,3 +1275,26 @@ tbody th { font-weight: 400; }
 .legend .hl, .legend .score-plain { font-size: var(--text-md); }
 .legend-chip { pointer-events: none; }
 .legend-unfit { color: var(--muted); font-weight: 700; }
+
+/* Help page: a sticky contents list beside the topics, one column on narrow screens. */
+.help-layout { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+.help-toc { position: sticky; top: var(--space-5); }
+.help-toc h2 { margin: 0 0 var(--space-2); font-size: var(--text-sm); color: var(--muted); }
+.help-toc ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+.help-body { min-width: 0; }
+.help-body section { scroll-margin-top: var(--space-5); }
+.help-body section > h2:first-child { margin-top: 0; }
+.help-body ul, .help-body ol { max-width: var(--measure); padding-left: var(--space-5); }
+.help-body li + li { margin-top: var(--space-1); }
+.help-terms { max-width: var(--measure); grid-template-columns: 12rem minmax(0, 1fr); font-size: inherit; gap: var(--space-2) var(--space-4); }
+.help-terms dt { color: var(--ink); }
+.help-terms dd { font-family: inherit; word-break: normal; }
+@media (max-width: 900px) {
+  .help-layout { grid-template-columns: 1fr; }
+  .help-toc { position: static; }
+  .help-toc ul { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); }
+}
+@media (max-width: 540px) {
+  .help-terms { grid-template-columns: 1fr; }
+  .help-terms dd { margin-bottom: var(--space-2); }
+}
