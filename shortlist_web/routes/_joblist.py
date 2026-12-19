@@ -216,7 +216,9 @@ class ListPage:
 def _matches(r: JobRow, query: ListQuery) -> bool:
     if query.q:
         ql = query.q.lower()
-        if not any(ql in s.lower() for s in (r.company, r.title, r.location or "")):
+        description = (r.job.description_md if r.job else None) or ""
+        # Short fields first, so the long description is read only when they miss.
+        if not any(ql in s.lower() for s in (r.company, r.title, r.location or "", description)):
             return False
     if query.remote_only and not r.remote:
         return False

@@ -158,6 +158,11 @@ def test_search_matches_location(client: TestClient, prof: profiles.Profile) -> 
     assert _titles(_get(client, "q=atlanta")) == ["Engineer in town"]
 
 
+def test_search_matches_description(client: TestClient, prof: profiles.Profile) -> None:
+    _add(prof, 100, title="Engineer quiet", description_md="Train customers on MAGNETOM scanners.")
+    assert _titles(_get(client, "q=magnetom")) == ["Engineer quiet"]
+
+
 def test_active_filter_chips_remove_one_filter(client: TestClient) -> None:
     page = _get(client, "q=engineer&remote_only=true")
     chip = re.search(r'<a class="chip-remove" href="([^"]+)"[^>]*>\s*Search: engineer', page)
