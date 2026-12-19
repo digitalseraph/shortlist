@@ -6,9 +6,9 @@ Open Graph tags and <title>.
 
 The link comes from a person, so the fetch only reaches public web servers:
 every hop's host must resolve to global addresses only, on the default port.
-httpx resolves the host again when it connects, so a site that changes its DNS
-answer in between could still slip through; the logins in front of the web
-app keep that to people who can sign in.
+The connection itself is made to the address that was just checked (see
+_PublicOnlyBackend), so a DNS answer that changes between check and connect
+can't point it somewhere private. The whole fetch has one deadline.
 """
 
 from __future__ import annotations
@@ -18,17 +18,21 @@ import ipaddress
 import json
 import re
 import socket
-from collections.abc import Iterator
+import time
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urljoin, urlsplit
 
+import httpcore
 import httpx
 from bs4 import BeautifulSoup, Tag
 
-MAX_BYTES = 3_000_000
+MAX_BYTES = 2_000_000
+# Each network wait, and the whole fetch including redirects.
 TIMEOUT_SECONDS = 10.0
+TOTAL_SECONDS = 20.0
 MAX_REDIRECTS = 5
 # Hourly pay is annualised the same way as everywhere else in Shortlist.
 HOURS_PER_YEAR = 2080
@@ -61,12 +65,70 @@ def read_job_page(url: str) -> JobPage:
 # --- fetching -------------------------------------------------------------------
 
 
+_clock = time.monotonic
+
+
 def _resolve(host: str) -> list[str]:
     try:
         infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
     except OSError:
         return []
     return [str(info[4][0]) for info in infos]
+
+
+def _public_address(host: str) -> str:
+    """An address for `host`, if every address it has is public."""
+    try:
+        ipaddress.ip_address(host)
+        addresses = [host]  # the link names an address itself
+    except ValueError:
+        addresses = _resolve(host)
+    if not addresses:
+        raise JobPageError("That site's address couldn't be found.")
+    for address in addresses:
+        if not ipaddress.ip_address(address.split("%")[0]).is_global:
+            raise JobPageError("That link points to a private address, so Shortlist won't open it.")
+    return addresses[0]
+
+
+class _PublicOnlyBackend(httpcore.SyncBackend):
+    """Opens connections only to an address checked at that moment.
+
+    TLS still verifies the certificate against the link's own host name.
+    """
+
+    def connect_tcp(
+        self,
+        host: str,
+        port: int,
+        timeout: float | None = None,
+        local_address: str | None = None,
+        socket_options: Iterable[Any] | None = None,
+    ) -> httpcore.NetworkStream:
+        return super().connect_tcp(
+            _public_address(host),
+            port,
+            timeout=timeout,
+            local_address=local_address,
+            socket_options=socket_options,
+        )
+
+
+def _client() -> httpx.Client:
+    # httpx has no setting for the network backend, so its transport gets a
+    # connection pool that uses ours. trust_env=False: no proxy from the
+    # environment, which would be connected to instead of the site.
+    transport = httpx.HTTPTransport(trust_env=False)
+    transport._pool = httpcore.ConnectionPool(
+        ssl_context=httpx.create_ssl_context(), network_backend=_PublicOnlyBackend()
+    )
+    return httpx.Client(
+        transport=transport,
+        timeout=TIMEOUT_SECONDS,
+        follow_redirects=False,
+        headers={"User-Agent": _USER_AGENT},
+        trust_env=False,
+    )
 
 
 def _check(url: str) -> None:
@@ -80,24 +142,21 @@ def _check(url: str) -> None:
         raise JobPageError("That link's port isn't valid.") from exc
     if port not in (None, _PORTS[parts.scheme]):
         raise JobPageError("That link uses an unusual port, so Shortlist won't open it.")
-    try:
-        ipaddress.ip_address(parts.hostname)
-        addresses = [parts.hostname]  # the link names an address itself
-    except ValueError:
-        addresses = _resolve(parts.hostname)
-    if not addresses:
-        raise JobPageError("That site's address couldn't be found.")
-    for address in addresses:
-        if not ipaddress.ip_address(address.split("%")[0]).is_global:
-            raise JobPageError("That link points to a private address, so Shortlist won't open it.")
+    _public_address(parts.hostname)
+
+
+def _too_long(deadline: float) -> None:
+    if _clock() > deadline:
+        raise JobPageError("That page took too long to load.")
 
 
 def fetch_job_page(url: str) -> str:
     """The page's HTML, following up to MAX_REDIRECTS redirects, each checked."""
-    headers = {"User-Agent": _USER_AGENT}
-    with httpx.Client(timeout=TIMEOUT_SECONDS, follow_redirects=False, headers=headers) as client:
+    deadline = _clock() + TOTAL_SECONDS
+    with _client() as client:
         for _ in range(MAX_REDIRECTS + 1):
             _check(url)
+            _too_long(deadline)
             try:
                 with client.stream("GET", url) as resp:
                     if resp.is_redirect:
@@ -106,13 +165,13 @@ def fetch_job_page(url: str) -> str:
                             raise JobPageError("That site sent a broken redirect.")
                         url = urljoin(url, location)
                         continue
-                    return _read_html(resp)
+                    return _read_html(resp, deadline)
             except httpx.HTTPError as exc:
                 raise JobPageError("That site didn't answer. Try again later.") from exc
     raise JobPageError("That link redirected too many times.")
 
 
-def _read_html(resp: httpx.Response) -> str:
+def _read_html(resp: httpx.Response, deadline: float) -> str:
     if resp.status_code == 429:
         raise JobPageError("That site is limiting requests right now. Try again in a while.")
     if resp.status_code != 200:
@@ -124,6 +183,7 @@ def _read_html(resp: httpx.Response) -> str:
         body += chunk
         if len(body) > MAX_BYTES:
             raise JobPageError("That page is too large to read.")
+        _too_long(deadline)
     return body.decode(resp.encoding or "utf-8", errors="replace")
 
 

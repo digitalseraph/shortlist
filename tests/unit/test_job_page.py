@@ -185,3 +185,25 @@ def test_a_rate_limited_site_says_to_try_later(public_dns: dict[str, list[str]])
     respx.get("https://jobs.example.com/1").mock(return_value=httpx.Response(429))
     with pytest.raises(JobPageError, match="Try again in a while"):
         fetch_job_page("https://jobs.example.com/1")
+
+
+def test_connects_only_to_the_address_it_checked(monkeypatch: pytest.MonkeyPatch) -> None:
+    # DNS rebinding: the first answer is public, so the link passes the check,
+    # but the answer at connect time is private. The connection must be refused.
+    answers = iter([["93.184.216.34"], ["127.0.0.1"]])
+    monkeypatch.setattr(job_page, "_resolve", lambda host: next(answers))
+    with pytest.raises(JobPageError, match="private address"):
+        fetch_job_page("https://jobs.example.com/1")
+
+
+@respx.mock
+def test_gives_up_when_the_whole_fetch_runs_too_long(
+    public_dns: dict[str, list[str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    respx.get("https://jobs.example.com/1").mock(
+        return_value=httpx.Response(200, html="<title>Slow job</title>")
+    )
+    ticks = iter([0.0, 0.0, job_page.TOTAL_SECONDS + 1])
+    monkeypatch.setattr(job_page, "_clock", lambda: next(ticks))
+    with pytest.raises(JobPageError, match="too long"):
+        fetch_job_page("https://jobs.example.com/1")
