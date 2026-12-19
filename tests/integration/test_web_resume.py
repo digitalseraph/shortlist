@@ -78,7 +78,8 @@ def test_resume_page_reports_last_pdf_page_count(
     pdf.write_bytes(b"%PDF-")
     monkeypatch.setattr("shortlist_web.routes.resume.pdf_page_count", lambda path: 2)
     r = client.get("/p/david/resume")
-    assert "Last PDF export: 2 pages" in r.text
+    assert "Last PDF export: 2 pages." in r.text
+    assert "fit on one" not in r.text
 
 
 def test_export_without_saved_resume_is_404(client: TestClient) -> None:

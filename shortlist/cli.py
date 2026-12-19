@@ -541,7 +541,6 @@ def resume_export_cmd(
         ExportFormat,
         ResumeMissingError,
         export_resume,
-        pdf_page_count,
     )
     from shortlist.resumes import ResumeError, validate_name
     from shortlist.tailor.pdf import PandocMissingError, PandocRenderError
@@ -567,8 +566,6 @@ def resume_export_cmd(
             console.print(f"[red]error[/red] {one}: {exc}")
             raise typer.Exit(code=1) from exc
         console.print(f"[green]wrote[/green] {out}")
-        if one == "pdf" and (pages := pdf_page_count(out)) > 1:
-            console.print(f"[yellow]note[/yellow] {pages} pages; most resumes fit on one")
 
 
 # --- list -----------------------------------------------------------------

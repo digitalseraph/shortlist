@@ -143,13 +143,14 @@ def test_resume_export_writes_each_format(env, monkeypatch: pytest.MonkeyPatch):
     assert "pages" not in result.output
 
 
-def test_resume_export_warns_when_pdf_runs_past_one_page(env, monkeypatch: pytest.MonkeyPatch):
+def test_resume_export_accepts_a_multi_page_pdf_quietly(env, monkeypatch: pytest.MonkeyPatch):
+    # A resume may run past one page, so the export doesn't advise shortening it.
     cfg, data, prof = env
     prof.resume_path.write_text("# David")
     _stub_renderers(monkeypatch, pdf_pages=2)
     result = runner.invoke(app, ["resume", "export", "--format", "pdf"])
     assert result.exit_code == 0, result.output
-    assert "2 pages" in result.output
+    assert "fit on one" not in result.output
 
 
 def test_resume_list_marks_the_active_one(env):

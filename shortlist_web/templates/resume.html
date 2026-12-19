@@ -107,7 +107,7 @@
         <a class="btn btn-small" href="{{ base }}/export.pdf?resume={{ resume }}" download>Download PDF</a>
         <a class="btn btn-small" href="{{ base }}/export.docx?resume={{ resume }}" download>Download Word</a>
       </p>
-      <p class="hint">Downloads use the last saved version, so save first.{% if pdf_pages %} Last PDF export: {{ pdf_pages }} page{{ "s" if pdf_pages != 1 }}{% if pdf_pages > 1 %}, and most resumes fit on one{% endif %}.{% endif %}</p>
+      <p class="hint">Downloads use the last saved version, so save first.{% if pdf_pages %} Last PDF export: {{ pdf_pages }} page{{ "s" if pdf_pages != 1 }}.{% endif %}</p>
     </div>
   </section>
 </div>
