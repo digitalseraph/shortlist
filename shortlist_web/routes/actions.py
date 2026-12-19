@@ -172,13 +172,18 @@ def fetch(
 
 def _fetch_then_rank(app: Any, profile: Profile, prefs: Prefs) -> None:
     """Fetch, then (if it succeeded) the free cosine rank as its own run."""
-    slug, db_path, resume = profile.slug, profile.db_path, profile.resume_path
+    slug, db_path = profile.slug, profile.db_path
     progress = _progress(app, slug)
     fetched = _in_background(
         app, slug, "fetch", "fetch", lambda: fetch_all(db_path, prefs, progress=progress)
     )
-    if not fetched:
-        return
+    if fetched:
+        score_new_jobs(app, profile, prefs)
+
+
+def score_new_jobs(app: Any, profile: Profile, prefs: Prefs) -> None:
+    """The free cosine rank as its own run, unless a rank is already going."""
+    slug = profile.slug
     if not _claim(app, profile, "rank"):
         _append_log(app, slug, "auto-rank skipped: a rank is already running")
         return
@@ -187,7 +192,9 @@ def _fetch_then_rank(app: Any, profile: Profile, prefs: Prefs) -> None:
         slug,
         "rank",
         "auto-rank",
-        lambda: auto_rank(db_path, prefs, resume, progress=progress),
+        lambda: auto_rank(
+            profile.db_path, prefs, profile.resume_path, progress=_progress(app, slug)
+        ),
     )
 
 

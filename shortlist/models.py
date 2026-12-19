@@ -28,6 +28,9 @@ JobStatus = Literal[
 # the hard filter accepts it as an allowed location.
 LOCAL_EMPLOYER_TAG = "(local employer)"
 
+# The source of a job someone added by hand on the web "Add a job" page.
+MANUAL_SOURCE = "manual"
+
 
 class RawJob(BaseModel):
     """Source-agnostic normalized job record before storage."""

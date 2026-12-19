@@ -12,6 +12,7 @@
     {# While setup is unfinished, the next-step card holds the one primary action. #}
     <button type="button"{% if not (setup and setup.show) %} class="btn-primary"{% endif %} hx-post="{{ base }}/fetch" hx-disabled-elt="this" hx-target="#toast" hx-swap="innerHTML">{{ icon("search", 18) }}Find new jobs</button>
     <button type="button" hx-post="{{ base }}/rank?mode=no-llm" hx-disabled-elt="this" hx-target="#toast" hx-swap="innerHTML">{{ icon("gauge", 18) }}Score jobs</button>
+    <a class="btn" href="{{ base }}/jobs/new">{{ icon("plus", 18) }}Add a job</a>
   </div>
 </div>
 {% if counts.fits or counts.applications %}
@@ -95,7 +96,7 @@
 
 <details class="clean-up">
   <summary>Clean up</summary>
-  <p class="hint">Deletes every job you haven't tailored a resume for. Tailored jobs and your applications stay. This can't be undone.</p>
+  <p class="hint">Deletes every job you haven't tailored a resume for, except jobs you added yourself. Tailored jobs and your applications stay. This can't be undone.</p>
   <button type="button" class="btn-danger" hx-post="{{ base }}/jobs/purge-untailored" hx-target="#toast" hx-swap="innerHTML"
           hx-confirm="Delete every job you haven't tailored? This can't be undone.">{{ icon("trash-2", 18) }}Delete jobs you haven't tailored</button>
 </details>

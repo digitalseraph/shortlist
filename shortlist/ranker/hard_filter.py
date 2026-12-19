@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from shortlist import places
 from shortlist.config import Prefs
-from shortlist.models import LOCAL_EMPLOYER_TAG, Job
+from shortlist.models import LOCAL_EMPLOYER_TAG, MANUAL_SOURCE, Job
 
 
 def _ci_any(needles: list[str], haystack: str) -> bool:
@@ -45,6 +45,9 @@ def title_may_fit(title: str, prefs: Prefs) -> bool:
 
 
 def passes(job: Job, prefs: Prefs) -> bool:
+    # Someone added this job by hand, so their preferences never hide it.
+    if job.source == MANUAL_SOURCE:
+        return True
     title = job.title or ""
     desc = job.description_md or ""
     text = f"{title}\n{desc}"

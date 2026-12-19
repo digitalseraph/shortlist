@@ -71,3 +71,12 @@ def test_flag_source_follows_its_flag() -> None:
     remotive = catalog.get("remotive")
     assert catalog.is_enabled(_prefs(remotive_enabled=True), remotive) is True
     assert catalog.is_enabled(_prefs(remotive_enabled=False), remotive) is False
+
+
+def test_label_names_every_source_a_job_can_come_from() -> None:
+    from shortlist.models import MANUAL_SOURCE
+
+    assert catalog.label("lever") == catalog.get("lever").label
+    assert catalog.label(MANUAL_SOURCE) == "Added by you"
+    # A source dropped from the catalog still shows, by its key.
+    assert catalog.label("old_board") == "old_board"

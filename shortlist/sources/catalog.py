@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from shortlist.config import Prefs
+from shortlist.models import MANUAL_SOURCE
 
 Access = Literal["Company ATS API", "Job search API", "Feed", "Scraped"]
 
@@ -301,6 +302,14 @@ _BY_KEY = {info.key: info for info in CATALOG}
 
 def get(key: str) -> SourceInfo:
     return _BY_KEY[key]
+
+
+def label(key: str) -> str:
+    """What to call the source a stored job came from, including hand-added jobs."""
+    if key == MANUAL_SOURCE:
+        return "Added by you"
+    info = _BY_KEY.get(key)
+    return info.label if info else key
 
 
 def built() -> list[SourceInfo]:

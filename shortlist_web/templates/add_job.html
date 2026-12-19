@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{# A job found somewhere else, added by hand. routes/add_job.py saves it. #}
+{% block title %}Add a job - {{ active.display_name }} - Shortlist{% endblock %}
+{% macro described(name, hint=false) -%}
+{%- set ids = [] -%}
+{%- if hint %}{% set _ = ids.append("h-" ~ name) %}{% endif -%}
+{%- if errors.get(name) %}{% set _ = ids.append("e-" ~ name) %}{% endif -%}
+{%- if ids %} aria-describedby="{{ ids | join(' ') }}"{% endif %}{% if errors.get(name) %} aria-invalid="true"{% endif -%}
+{%- endmacro %}
+{% macro error(name) -%}
+{%- if errors.get(name) %}<p class="error-text" id="e-{{ name }}"><span class="visually-hidden">Error: </span>{{ errors[name] }}</p>{% endif -%}
+{%- endmacro %}
+{% block head %}
+<div class="page-head">
+  <div>
+    <h1>Add a job</h1>
+    <p class="lead">Found a job somewhere else? Add it here. It's scored against your resume, and you can tailor a resume for it and track it like any other job. Your preferences never hide it.</p>
+  </div>
+</div>
+{% endblock %}
+{% block content %}
+{% set base = "/p/" ~ active.slug %}
+
+{% if errors %}
+<div class="error-summary" role="alert">
+  <p>Fix these to continue:</p>
+  <ul>{% for name, message in errors.items() %}<li><a href="#f-{{ name }}">{{ message }}</a></li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+<form method="post" action="{{ base }}/jobs/new" class="panel form-panel add-job-form">
+  <div class="field">
+    <label for="f-title">Job title</label>
+    <input id="f-title" name="title" required autocomplete="off" value="{{ values.title }}"{{ described("title") }}>
+    {{ error("title") }}
+  </div>
+
+  <div class="field">
+    <label for="f-company">Company</label>
+    <input id="f-company" name="company" required autocomplete="organization" value="{{ values.company }}"{{ described("company") }}>
+    {{ error("company") }}
+  </div>
+
+  <div class="field">
+    <label for="f-url">Link to the posting</label>
+    <input id="f-url" name="url" type="url" required inputmode="url" placeholder="https://" value="{{ values.url }}"{{ described("url", true) }}>
+    <p class="hint" id="h-url">Copy it from your browser's address bar. Adding the same link again updates the job.</p>
+    {{ error("url") }}
+  </div>
+
+  <div class="field">
+    <label for="f-location">Location (optional)</label>
+    <input id="f-location" name="location" autocomplete="off" value="{{ values.location }}"{{ described("location") }}>
+    {{ error("location") }}
+    <label class="check"><input type="checkbox" name="remote"{% if values.remote %} checked{% endif %}> Remote job</label>
+  </div>
+
+  <div class="field" role="group" aria-labelledby="pay-label">
+    <span id="pay-label">Yearly pay (optional)</span>
+    <div class="pay-inputs">
+      <label for="f-pay_min"><span class="visually-hidden">Lowest pay</span>
+        <input id="f-pay_min" name="pay_min" inputmode="numeric" placeholder="From, like 85k" value="{{ values.pay_min }}"{{ described("pay_min", true) }}>
+      </label>
+      <span aria-hidden="true">to</span>
+      <label for="f-pay_max"><span class="visually-hidden">Highest pay</span>
+        <input id="f-pay_max" name="pay_max" inputmode="numeric" placeholder="To, like 110k" value="{{ values.pay_max }}"{{ described("pay_max", true) }}>
+      </label>
+    </div>
+    <p class="hint" id="h-pay_min">Leave it empty and Shortlist reads the pay from the description, if it's there.</p>
+    {{ error("pay_min") }}{{ error("pay_max") }}
+  </div>
+
+  <div class="field wide">
+    <label for="f-description">Job description (optional)</label>
+    <textarea id="f-description" name="description" rows="12"{{ described("description", true) }}>{{ values.description }}</textarea>
+    <p class="hint" id="h-description">Paste the whole posting. The match score, tailoring and study list all read it, so the more it has, the better they work.</p>
+    {{ error("description") }}
+  </div>
+
+  <div class="form-actions wide">
+    <button type="submit" class="btn-primary">Add job</button>
+    <a class="btn-quiet" href="{{ base }}/">Cancel</a>
+  </div>
+</form>
+{% endblock %}

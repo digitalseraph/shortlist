@@ -19,7 +19,7 @@ from pathlib import Path
 import numpy as np
 import sqlite_vec  # type: ignore[import-untyped]
 
-from shortlist.models import Application, Contact, Job, JobStatus, RawJob
+from shortlist.models import MANUAL_SOURCE, Application, Contact, Job, JobStatus, RawJob
 from shortlist.tracker.state import validate_transition
 
 _MIGRATIONS_DIR = Path(__file__).parent / "_migrations"
@@ -201,7 +201,9 @@ def list_jobs(
 
 
 def purge_untailored(path: Path) -> int:
-    """Delete every job that has no tailor_outputs row. Returns delete count.
+    """Delete every job that has no tailor_outputs row, wasn't added by hand
+    and is still `new` (one applied to without tailoring is an application,
+    and those are kept). Returns delete count.
 
     Cascades via FK ON DELETE CASCADE for events, applications, contacts.
     job_embeddings is a vec0 virtual table without FK, so we prune it
@@ -209,7 +211,14 @@ def purge_untailored(path: Path) -> int:
     """
     with connect(path) as conn:
         before = conn.execute("SELECT COUNT(*) FROM jobs").fetchone()[0]
-        keep_ids = [r[0] for r in conn.execute("SELECT job_id FROM tailor_outputs")]
+        keep_ids = [
+            r[0]
+            for r in conn.execute(
+                "SELECT job_id FROM tailor_outputs"
+                " UNION SELECT id FROM jobs WHERE source = ? OR status != 'new'",
+                (MANUAL_SOURCE,),
+            )
+        ]
         if keep_ids:
             placeholders = ",".join("?" * len(keep_ids))
             conn.execute(

@@ -4,7 +4,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from shortlist.config import Prefs
-from shortlist.models import Job
+from shortlist.models import MANUAL_SOURCE, Job
 from shortlist.ranker.hard_filter import passes
 
 
@@ -195,3 +195,9 @@ def test_remote_job_limited_to_another_country_fails():
 def test_remote_job_open_to_the_us_passes():
     for location in ("Remote", "Remote, Canada; Remote, United States", "North America"):
         assert passes(_job(location=location), _prefs()) is True, location
+
+
+def test_a_job_you_added_always_passes():
+    # Someone added it on purpose, so their preferences never hide it.
+    job = _job(source=MANUAL_SOURCE, title="Barista", location="Paris, France", comp_max=10)
+    assert passes(job, _prefs()) is True

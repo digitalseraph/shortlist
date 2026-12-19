@@ -16,7 +16,7 @@ from urllib.parse import urlencode
 from starlette.datastructures import QueryParams
 
 from shortlist.job_flags import CAUTIONS
-from shortlist.models import JobStatus
+from shortlist.models import MANUAL_SOURCE, JobStatus
 from shortlist.sources import catalog
 from shortlist_tui.data import JobRow, with_flags
 from shortlist_web.routes._shared import DEFAULT_MAX_AGE
@@ -39,7 +39,7 @@ STATUS_LABELS: dict[str, str] = {
     s: ("Phone screen" if s == "screen" else s.capitalize()) for s in STATUSES
 }
 _CAUTION_LABELS = dict(CAUTIONS)
-_SOURCE_KEYS = frozenset(info.key for info in catalog.CATALOG)
+_SOURCE_KEYS = frozenset(info.key for info in catalog.CATALOG) | {MANUAL_SOURCE}
 
 
 def _pay(r: JobRow) -> int | None:
@@ -185,7 +185,7 @@ class ListQuery:
             rest = tuple(x for x in self.statuses if x != s)
             out.append((f"Status: {STATUS_LABELS[s]}", self.url(base, statuses=rest)))
         if self.source:
-            out.append((f"From {catalog.get(self.source).label}", self.url(base, source="")))
+            out.append((f"From {catalog.label(self.source)}", self.url(base, source="")))
         if self.has_pay:
             out.append(("Pay listed", self.url(base, has_pay=False)))
         if self.min_pay:
@@ -269,7 +269,7 @@ def page_of(rows: list[JobRow], query: ListQuery) -> ListPage:
         last=start + len(shown),
         unfit_count=unfit_count,
         status_counts=dict(status_counts),
-        sources=[(k, catalog.get(k).label) for k in present],
+        sources=[(k, catalog.label(k)) for k in present],
     )
 
 

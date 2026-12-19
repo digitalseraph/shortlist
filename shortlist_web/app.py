@@ -16,6 +16,7 @@ from shortlist import accounts, profiles
 from shortlist_web import auth, request_guard, static_urls
 from shortlist_web.routes import (
     actions,
+    add_job,
     applications,
     costs,
     jobs,
@@ -143,6 +144,7 @@ def create_app(extra_hosts: Iterable[str] = ()) -> FastAPI:
         sources.router,
         start.router,
         help_router.router,
+        add_job.router,
     ):
         app.include_router(router, prefix="/p/{slug}")
 
