@@ -9,6 +9,8 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import HttpUrl, TypeAdapter, ValidationError
 
+from shortlist import job_page
+from shortlist.job_page import JobPage
 from shortlist.models import MANUAL_SOURCE, RawJob
 from shortlist.profiles import Profile
 from shortlist.sources._comp import with_comp_from_description
@@ -35,7 +37,25 @@ def _pay(text: str, name: str, errors: dict[str, str]) -> int | None:
     return int(value * 1000 if m[2] else value)
 
 
-def parse_job(form: dict[str, str]) -> tuple[RawJob | None, dict[str, str]]:
+def fill_from_page(form: dict[str, str], page: JobPage) -> dict[str, str]:
+    """`form` with its empty fields taken from the posting; what was typed wins."""
+    found = {
+        "title": page.title or "",
+        "company": page.company or "",
+        "location": page.location or "",
+        "description": page.description or "",
+        "remote": "on" if page.remote else "",
+    }
+    filled = {k: v if v.strip() else found.get(k, "") for k, v in form.items()}
+    if not (form["pay_min"].strip() or form["pay_max"].strip()):
+        filled["pay_min"] = str(page.comp_min) if page.comp_min else ""
+        filled["pay_max"] = str(page.comp_max) if page.comp_max else ""
+    return filled
+
+
+def parse_job(
+    form: dict[str, str], posted_at: datetime | None = None
+) -> tuple[RawJob | None, dict[str, str]]:
     """The job the form describes, or the mistakes to show, keyed by field."""
     errors: dict[str, str] = {}
     title, company, url = form["title"].strip(), form["company"].strip(), form["url"].strip()
@@ -64,7 +84,7 @@ def parse_job(form: dict[str, str]) -> tuple[RawJob | None, dict[str, str]]:
         company=company,
         title=title,
         url=link,
-        posted_at=datetime.now(UTC),
+        posted_at=posted_at or datetime.now(UTC),
         location=form["location"].strip() or None,
         remote=bool(form["remote"]),
         comp_min=low,
@@ -80,11 +100,12 @@ def _render(
     values: dict[str, str],
     errors: dict[str, str],
     code: int = 200,
+    note: str = "",
 ) -> HTMLResponse:
     html = (
         get_env(request)
         .get_template("add_job.html")
-        .render(**page_context(request, profile, values=values, errors=errors))
+        .render(**page_context(request, profile, values=values, errors=errors, note=note))
     )
     return HTMLResponse(html, status_code=code)
 
@@ -118,9 +139,19 @@ def add_job(
         "pay_max": pay_max,
         "description": description,
     }
-    raw, errors = parse_job(values)
+    # With just a link (or no title or company), read the rest from the posting.
+    note, posted_at = "", None
+    if url.strip() and not (title.strip() and company.strip()):
+        try:
+            page = job_page.read_job_page(url.strip())
+        except job_page.JobPageError as exc:
+            note = f"Shortlist couldn't read that page. {exc} Fill in the details below."
+        else:
+            values, posted_at = fill_from_page(values, page), page.posted_at
+            note = "Shortlist read what it could from that page. Fill in what's missing."
+    raw, errors = parse_job(values, posted_at)
     if raw is None:
-        return _render(request, profile, values, errors, code=400)
+        return _render(request, profile, values, errors, code=400, note=note)
     job = store_db.upsert_job(profile.db_path, raw)
     prefs = prefs_or_none(profile)
     if prefs is not None:

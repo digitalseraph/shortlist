@@ -14,13 +14,14 @@
 <div class="page-head">
   <div>
     <h1>Add a job</h1>
-    <p class="lead">Found a job somewhere else? Add it here. It's scored against your resume, and you can tailor a resume for it and track it like any other job. Your preferences never hide it.</p>
+    <p class="lead">Found a job somewhere else? Paste its link and press Add job, and Shortlist reads the rest from the posting. Fill in anything it misses. It's scored against your resume, you can tailor a resume for it and track it, and your preferences never hide it.</p>
   </div>
 </div>
 {% endblock %}
 {% block content %}
 {% set base = "/p/" ~ active.slug %}
 
+{% if note %}<p class="toast tone-error" role="status">{{ note }}</p>{% endif %}
 {% if errors %}
 <div class="error-summary" role="alert">
   <p>Fix these to continue:</p>
@@ -31,13 +32,15 @@
 <form method="post" action="{{ base }}/jobs/new" class="panel form-panel add-job-form">
   <div class="field">
     <label for="f-title">Job title</label>
-    <input id="f-title" name="title" required autocomplete="off" value="{{ values.title }}"{{ described("title") }}>
+    <input id="f-title" name="title" autocomplete="off" value="{{ values.title }}"{{ described("title", true) }}>
+    <p class="hint" id="h-title">Leave it empty to read it from the link.</p>
     {{ error("title") }}
   </div>
 
   <div class="field">
     <label for="f-company">Company</label>
-    <input id="f-company" name="company" required autocomplete="organization" value="{{ values.company }}"{{ described("company") }}>
+    <input id="f-company" name="company" autocomplete="organization" value="{{ values.company }}"{{ described("company", true) }}>
+    <p class="hint" id="h-company">Leave it empty to read it from the link.</p>
     {{ error("company") }}
   </div>
 

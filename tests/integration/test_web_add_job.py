@@ -9,7 +9,8 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from shortlist import profiles
+from shortlist import job_page, profiles
+from shortlist.job_page import JobPage
 from shortlist.models import MANUAL_SOURCE, Job, RawJob
 from shortlist.store import db as store_db
 from shortlist_web.app import create_app
@@ -179,3 +180,77 @@ def test_cleanup_keeps_applications_that_were_never_tailored(prof: profiles.Prof
     store_db.transition_status(prof.db_path, applied.id, "applied")
     assert store_db.purge_untailored(prof.db_path) == 1
     assert [j.external_id for j in _jobs(prof)] == ["1"]
+
+
+# --- just a link ---------------------------------------------------------------
+
+PAGE = JobPage(
+    title="MR Clinical Education Specialist",
+    company="Siemens Medical Solutions USA, Inc.",
+    location=None,
+    remote=True,
+    description="Train customers on MRI scanners. Pay: $95,000 - $115,000 per year.",
+)
+
+
+@pytest.fixture
+def read_page(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Serve PAGE for any link, and note which links were read."""
+    asked: list[str] = []
+
+    def fake(url: str) -> JobPage:
+        asked.append(url)
+        return PAGE
+
+    monkeypatch.setattr(job_page, "read_job_page", fake)
+    return asked
+
+
+def test_just_a_link_reads_the_rest_from_the_page(
+    client: TestClient, prof: profiles.Profile, read_page: list[str]
+) -> None:
+    r = client.post("/p/sam/jobs/new", data={"url": FORM["url"]}, follow_redirects=False)
+    assert r.status_code == 303
+    assert read_page == [FORM["url"]]
+    [job] = _jobs(prof)
+    assert (job.title, job.company, job.remote) == (PAGE.title, PAGE.company, True)
+    assert job.description_md == PAGE.description
+    assert (job.comp_min, job.comp_max) == (95_000, 115_000)
+
+
+def test_what_you_type_wins_over_the_page(
+    client: TestClient, prof: profiles.Profile, read_page: list[str]
+) -> None:
+    client.post("/p/sam/jobs/new", data={"url": FORM["url"], "company": "Siemens Healthineers"})
+    [job] = _jobs(prof)
+    assert (job.title, job.company) == (PAGE.title, "Siemens Healthineers")
+
+
+def test_a_filled_in_form_does_not_read_the_page(client: TestClient, read_page: list[str]) -> None:
+    client.post("/p/sam/jobs/new", data=FORM)
+    assert read_page == []
+
+
+def test_a_page_missing_details_comes_back_to_finish(
+    client: TestClient, prof: profiles.Profile, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(job_page, "read_job_page", lambda url: JobPage(title="PACS Administrator"))
+    r = client.post("/p/sam/jobs/new", data={"url": FORM["url"]})
+    assert r.status_code == 400
+    assert 'value="PACS Administrator"' in r.text  # what was found is filled in
+    assert "Enter the company" in r.text
+    assert _jobs(prof) == []
+
+
+def test_an_unreadable_page_says_why(
+    client: TestClient, prof: profiles.Profile, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(url: str) -> JobPage:
+        raise job_page.JobPageError("That site didn't answer.")
+
+    monkeypatch.setattr(job_page, "read_job_page", refuse)
+    r = client.post("/p/sam/jobs/new", data={"url": FORM["url"]})
+    assert r.status_code == 400
+    assert "That site didn&#39;t answer." in r.text or "That site didn't answer." in r.text
+    assert "Enter the job title" in r.text
+    assert _jobs(prof) == []
