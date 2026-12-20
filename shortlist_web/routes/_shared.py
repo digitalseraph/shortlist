@@ -20,7 +20,7 @@ from shortlist.profiles import Profile
 from shortlist.ranker.hard_filter import passes
 from shortlist.store import db as store_db
 from shortlist.store.db import transition_status, update_application
-from shortlist_web import activity, static_urls
+from shortlist_web import activity, static_urls, tours
 
 
 def get_env(request: Request) -> Environment:
@@ -192,6 +192,14 @@ def page_context(request: Request, profile: Profile, **extra: object) -> dict[st
     }
     # After `extra`, so pages that pass their own section (People, Logins) count.
     context.setdefault("help_anchor", _HELP_ANCHORS.get(str(context["section"]), ""))
+    # This page's walkthrough. A page can name its own (`tour="job"`), or none (`tour=""`).
+    shown = str(context["section"])
+    tour_key = context.get("tour", _TOUR_FOR_SECTION.get(shown, shown))
+    tour = tours.TOURS.get(str(tour_key))
+    if tour is not None and tour.key in tours.ADMIN_ONLY and not is_admin:
+        tour = None
+    context["tour"] = tour
+    context["tour_payload"] = tours.payload(tour, f"/p/{profile.slug}", is_admin) if tour else None
     return context
 
 
@@ -248,6 +256,8 @@ _HELP_ANCHORS = {
     "people": "account",
     "logins": "account",
 }
+# Sections whose walkthrough (`tours.TOURS` key) isn't named after them.
+_TOUR_FOR_SECTION = {"settings": "preferences"}
 # The checklist step each guided page (?from=start) helps with.
 _STEP_FOR_SECTION = {"resume": "resume", "settings": "prefs", "sources": "sources"}
 # Where a save may send the person afterwards. Never a free-form URL.

@@ -105,7 +105,11 @@ def _render(
     html = (
         get_env(request)
         .get_template("add_job.html")
-        .render(**page_context(request, profile, values=values, errors=errors, note=note))
+        .render(
+            **page_context(
+                request, profile, tour="add_job", values=values, errors=errors, note=note
+            )
+        )
     )
     return HTMLResponse(html, status_code=code)
 

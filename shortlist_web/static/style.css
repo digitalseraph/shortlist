@@ -1321,16 +1321,20 @@ tbody th { font-weight: 400; }
 .help-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--space-2) var(--space-5); max-width: calc(var(--measure) + 4rem); }
 .help-columns h3 { margin-top: 0; }
 
-/* "Help with this page" in each page's header band. */
-.page-band-inner:has(.help-link) { display: flex; align-items: flex-start; gap: var(--space-3) var(--space-5); }
+/* "Show me how" and "Help with this page" in each page's header band. */
+.page-band-inner:has(.page-help) { display: flex; align-items: flex-start; gap: var(--space-3) var(--space-5); }
 .page-band-main { flex: 1 1 auto; min-width: 0; }
+.page-help { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); flex: none; }
 .help-link { display: inline-flex; align-items: center; gap: var(--space-1); flex: none; font-size: var(--text-sm); white-space: nowrap; }
+/* A button that reads like the link beside it. */
+button.tour-link { min-height: 0; padding: 0; border: 0; background: none; color: var(--action); font-weight: 400; text-decoration: underline; text-underline-offset: 0.15em; }
+button.tour-link:hover { background: none; text-decoration-thickness: 2px; }
 
 @media (max-width: 900px) {
   .help-layout { grid-template-columns: 1fr; }
   .help-toc { position: static; }
   .help-toc ul { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-  .page-band-inner:has(.help-link) { flex-direction: column-reverse; gap: var(--space-2); }
+  .page-band-inner:has(.page-help) { flex-direction: column-reverse; gap: var(--space-2); }
 }
 @media (max-width: 540px) {
   .help-terms { grid-template-columns: 1fr; gap: 0; }
@@ -1348,3 +1352,41 @@ tbody th { font-weight: 400; }
 .pay-inputs { display: flex; align-items: center; gap: var(--space-2); }
 .pay-inputs label { flex: 1 1 0; min-width: 0; }
 .pay-inputs input { width: 100%; }
+
+/* Help: the list of walkthroughs. */
+.help-section .help-tours { list-style: none; padding: 0; margin: var(--space-4) 0 0; max-width: calc(var(--measure) + 4rem); }
+.help-tours li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); padding: var(--space-2) 0; border-top: 1px solid var(--line-soft); }
+.help-tour-name { display: flex; flex-direction: column; }
+
+/* Walkthroughs (static/tour.js). The page dims, the part being explained
+   stays lit inside a highlighter-yellow ring, and a note sits beside it. */
+.tour-layer { position: fixed; inset: 0; z-index: 1000; }
+.tour-block { position: absolute; inset: 0; }
+.tour-layer.is-center .tour-block { background: rgb(28 36 48 / 0.55); }
+.tour-spot {
+  position: absolute;
+  border: 3px solid var(--highlight);
+  border-radius: var(--radius-panel);
+  box-shadow: 0 0 0 100vmax rgb(28 36 48 / 0.55);
+  pointer-events: none;
+  transition: top 0.25s var(--ease), left 0.25s var(--ease), width 0.25s var(--ease), height 0.25s var(--ease);
+}
+.tour-pop {
+  position: absolute;
+  width: min(24rem, calc(100% - 1rem)); /* of the layer, which leaves out the scrollbar */
+  padding: var(--space-4) var(--space-5) var(--space-4);
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: var(--radius-panel);
+  border-top: 4px solid var(--highlight);
+  box-shadow: var(--float-shadow);
+}
+.tour-pop:focus { outline: none; }
+.tour-layer.is-center .tour-pop { top: 50%; left: 50%; transform: translate(-50%, -50%); }
+.tour-count { margin: 0 2rem var(--space-1) 0; font-size: var(--text-sm); color: var(--muted); }
+.tour-pop h2 { margin: 0 2rem var(--space-2) 0; font-size: var(--text-lg); }
+.tour-pop p.tour-body { margin: 0; }
+.tour-actions [hidden] { display: none; }
+.tour-actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-4); }
+.tour-close { position: absolute; top: var(--space-2); right: var(--space-2); min-height: 0; width: 2rem; height: 2rem; padding: 0; justify-content: center; border: 0; background: none; font-size: var(--text-lg); line-height: 1; }
+@media (prefers-reduced-motion: reduce) { .tour-spot { transition: none; } }

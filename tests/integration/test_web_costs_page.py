@@ -70,7 +70,7 @@ def test_everyone_table_lists_people_who_spent_nothing(client: TestClient) -> No
     _spend("sam", 1.5)
     page = client.get("/p/claire/costs").text
     assert "No paid AI calls yet" in page  # Claire's own section
-    everyone = page[page.index("<h2>Everyone</h2>") :]
+    everyone = page[page.index('<h2 id="everyone">Everyone</h2>') :]
     assert '<th scope="row">Claire</th>' in everyone
     assert '<th scope="row">Samantha</th>' in everyone
     assert everyone.count("$0.00") >= 4  # Claire's three features and total

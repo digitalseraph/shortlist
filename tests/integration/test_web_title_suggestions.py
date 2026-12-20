@@ -53,7 +53,7 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
 
 def test_settings_page_lists_suggested_titles(client: TestClient) -> None:
     page = client.get("/p/sam/settings").text
-    assert "Suggested titles" in page
+    assert "<h2>Suggested titles</h2>" in page
     assert 'value="Application Coordinator"' in page
     assert 'action="/p/sam/settings/titles/add"' in page
 
@@ -76,4 +76,4 @@ def test_add_skips_a_title_already_listed(client: TestClient) -> None:
 
 def test_no_section_without_suggestions(client: TestClient, tmp_path: Path) -> None:
     profiles.create("kat", "Katherine")  # no jobs database yet
-    assert "Suggested titles" not in client.get("/p/kat/settings").text
+    assert "<h2>Suggested titles</h2>" not in client.get("/p/kat/settings").text

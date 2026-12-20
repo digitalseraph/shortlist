@@ -47,7 +47,7 @@
   </div>
 </section>
 
-<h2>Spending for {{ active.display_name }}</h2>
+<h2 id="spending">Spending for {{ active.display_name }}</h2>
 {% if not paid_uses %}
 <div class="empty-state panel">
   {{ icon("receipt", 40, "empty-icon") }}
@@ -88,7 +88,7 @@
 
 {# Other people's names and spending are for admins only. #}
 {% if is_admin %}
-<h2>Everyone</h2>
+<h2 id="everyone">Everyone</h2>
 <p class="hint">One shared key pays for everyone, so the budget above counts all of these.</p>
 <div class="table-wrap">
 <table>

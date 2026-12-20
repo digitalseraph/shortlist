@@ -103,10 +103,14 @@
     <div class="scrim" data-close-menu hidden></div>
     <div class="main-col">
       <main id="main" tabindex="-1">
-        {# help_anchor (from page_context) is this page's section of the help page. #}
+        {# help_anchor (from page_context) is this page's section of the help page,
+           and tour its walkthrough (shortlist_web/tours.py, run by static/tour.js). #}
         {% if self.head() | trim %}<header class="page-band"><div class="page-band-inner">
           <div class="page-band-main">{% block head %}{% endblock %}</div>
-          {% if help_anchor %}<a class="help-link" href="{{ base }}/help#{{ help_anchor }}">{{ icon("circle-help", 16) }}Help with this page</a>{% endif %}
+          {% if help_anchor or tour %}<div class="page-help">
+            {% if tour %}<button type="button" class="help-link tour-link" data-tour-start>{{ icon("circle-play", 16) }}Show me how</button>{% endif %}
+            {% if help_anchor %}<a class="help-link" href="{{ base }}/help#{{ help_anchor }}">{{ icon("circle-help", 16) }}Help with this page</a>{% endif %}
+          </div>{% endif %}
         </div></header>{% endif %}
         <div class="page-body">
           <div aria-live="polite">{% include "_activity.html" %}</div>
@@ -116,6 +120,10 @@
       </main>
     </div>
   </div>
+  {% if tour_payload %}
+  <script type="application/json" id="tour-data">{{ tour_payload | tojson }}</script>
+  <script src="{{ static_url('tour.js') }}" defer></script>
+  {% endif %}
   <script>
     // Under 760px the sidebar is a drawer. The menu button opens it; Escape,
     // the close button or a tap outside closes it and returns focus.

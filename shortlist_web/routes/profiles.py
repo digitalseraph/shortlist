@@ -35,7 +35,7 @@ def slugify(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", plain.lower()).strip("-")[:32].rstrip("-")
 
 
-def _shell(request: Request) -> dict[str, object]:
+def _shell(request: Request, **extra: object) -> dict[str, object]:
     """The app shell for the People pages, when someone is active.
 
     With nobody to show (first run, or several people and none picked yet),
@@ -45,7 +45,7 @@ def _shell(request: Request) -> dict[str, object]:
         active = profiles.resolve()
     except profiles.ProfileError:
         return {"request": request}
-    return page_context(request, active, section="people")
+    return page_context(request, active, section="people", **extra)
 
 
 def _new_form(
@@ -58,7 +58,7 @@ def _new_form(
         get_env(request)
         .get_template("profiles_new.html")
         .render(
-            **_shell(request),
+            **_shell(request, tour=""),  # the People walkthrough is for the list
             errors=errors or {},
             has_people=bool(profiles.list_profiles()),
             **asdict(form or NewPerson()),

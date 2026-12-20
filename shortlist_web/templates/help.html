@@ -8,7 +8,7 @@
 <div class="page-head">
   <div>
     <h1>Help</h1>
-    <p class="lead">What each page does, and answers to common questions. Every page also has a Help with this page link at the top.</p>
+    <p class="lead">What each page does, and answers to common questions. Every page also has Help with this page and Show me how at the top.</p>
   </div>
 </div>
 {% endblock %}
@@ -17,6 +17,7 @@
 {# id, title, icon, the page it explains (or none), that page's name #}
 {% set topics = [
   ("how", "How Shortlist works", "list-checks", none, none),
+  ("walkthroughs", "Walkthroughs", "circle-play", none, none),
   ("questions", "Common questions", "circle-help", none, none),
   ("jobs", "Jobs", "briefcase-business", base ~ "/", "Jobs"),
   ("job", "A job's page", "wand-sparkles", none, none),
@@ -57,6 +58,22 @@
         <li>{{ icon("square-kanban", 22) }}<strong>Track</strong><span>Follow each application on the <a href="{{ base }}/applications">Applications</a> board.</span></li>
       </ol>
       <p class="help-tip">New here? <a href="{{ base }}/start">Getting started</a> walks through setup in six steps.</p>
+    </section>
+
+    <section class="panel panel-pad help-section" id="walkthroughs" aria-labelledby="walkthroughs-h">
+      {{ section_head("walkthroughs") }}
+      <p>A walkthrough highlights each part of a page in turn and says what it does. Every page has one: press <strong>Show me how</strong> at the top of the page, or start one here.</p>
+      <p><a class="btn btn-primary" href="{{ base }}/start?tour=full">{{ icon("circle-play", 18) }}Take the full tour</a></p>
+      <p class="hint">The full tour visits every page in order, from Getting started to this one.</p>
+      <ul class="help-tours">
+        {% for tour, href in walkthroughs %}
+        <li>
+          <span class="help-tour-name"><strong>{{ tour.title }}</strong><span class="hint">{{ tour.summary }}</span></span>
+          {% if href %}<a class="btn btn-small" href="{{ href }}?tour={{ tour.key }}">Start<span class="visually-hidden"> the {{ tour.title }} walkthrough</span></a>
+          {% else %}<span class="hint">Open any job, then press Show me how.</span>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
     </section>
 
     <section class="panel panel-pad help-section" id="questions" aria-labelledby="questions-h">
