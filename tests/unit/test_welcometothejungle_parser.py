@@ -9,7 +9,7 @@ import pytest
 
 from shortlist.models import RawJob
 from shortlist.sources.scraped.welcometothejungle import (
-    WelcomeToTheJungleBanDetectedError,
+    block_reason_for,
     company_slug,
     is_fully_remote,
     is_missing_page,
@@ -51,9 +51,46 @@ def test_only_fully_remote_counts_as_remote() -> None:
     assert "No remote" in (jobs[1].description_md or "")
 
 
-def test_ban_page_raises() -> None:
-    with pytest.raises(WelcomeToTheJungleBanDetectedError):
-        parse_company_html("<html><body>Please complete the captcha</body></html>")
+def test_page_config_mentioning_recaptcha_is_not_a_block() -> None:
+    """Older-layout pages carry a recaptcha key in their config on every load."""
+    html = (
+        (FIXTURES / "welcometothejungle_spendesk_v1.html")
+        .read_text()
+        .replace("</body>", '<script>window.env = {"recaptcha_key":"x"}</script></body>')
+    )
+    assert len(parse_company_html(html)) == 2
+    url = "https://www.welcometothejungle.com/en/companies-v1/spendesk/jobs"
+    assert block_reason_for(status=200, url=url, title="Spendesk jobs", html=html) is None
+
+
+@pytest.mark.parametrize(
+    ("status", "url", "title", "html"),
+    [
+        (403, "https://www.welcometothejungle.com/en/companies/doctolib/jobs", "", ""),
+        (429, "https://www.welcometothejungle.com/en/companies/doctolib/jobs", "", ""),
+        (200, "https://www.welcometothejungle.com/en/signin", "Sign in", ""),
+        (
+            200,
+            "https://www.welcometothejungle.com/en/companies/doctolib/jobs",
+            "Just a moment...",
+            "",
+        ),
+        (
+            200,
+            "https://www.welcometothejungle.com/en/companies/doctolib/jobs",
+            "",
+            "<p>Verify you are human by completing the action below.</p>",
+        ),
+    ],
+)
+def test_block_pages_are_recognised(status: int, url: str, title: str, html: str) -> None:
+    assert block_reason_for(status=status, url=url, title=title, html=html) is not None
+
+
+def test_both_layouts_pass_the_block_check() -> None:
+    for path in ("companies/doctolib/jobs", "companies-v1/spendesk/jobs"):
+        url = f"https://www.welcometothejungle.com/en/{path}"
+        assert block_reason_for(status=200, url=url, title="Jobs", html="") is None
 
 
 def test_page_without_cards_yields_nothing() -> None:
@@ -129,3 +166,36 @@ _NOT_FOUND = "<html><head><title>Error 404</title></head><body>Page not found</b
 )
 def test_wrong_slug_lands_on_the_404_page(url: str, html: str, expected: bool) -> None:
     assert is_missing_page(url, html) is expected
+
+
+def test_fetch_pauses_between_companies_whatever_each_returned(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A 404 or empty company still waits before the next; no pause after the last."""
+    from contextlib import asynccontextmanager
+    from typing import Any
+
+    from shortlist.sources.scraped import welcometothejungle as wttj
+
+    class _Ctx:
+        async def new_page(self) -> object:
+            return object()
+
+    @asynccontextmanager
+    async def fake_context() -> Any:
+        yield _Ctx()
+
+    sleeps: list[float] = []
+
+    async def fake_sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+
+    async def no_jobs(self: object, page: object, slug: str) -> list[RawJob]:
+        return []
+
+    monkeypatch.setattr(wttj, "headless_context", fake_context)
+    monkeypatch.setattr(wttj.asyncio, "sleep", fake_sleep)
+    monkeypatch.setattr(wttj.WelcomeToTheJungleSource, "_company", no_jobs)
+    source = wttj.WelcomeToTheJungleSource(companies=["a", "b", "c"], rate_limit_seconds=3)
+    assert list(source.fetch(None)) == []
+    assert sleeps == [3, 3]

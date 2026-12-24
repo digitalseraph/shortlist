@@ -21,16 +21,22 @@ from datetime import UTC, datetime
 from typing import ClassVar
 
 from bs4 import BeautifulSoup, Tag
+from playwright.async_api import Error as PlaywrightError
+from playwright.async_api import Page
 from pydantic import HttpUrl
 
 from shortlist.models import RawJob
-from shortlist.sources._browser import headless_context
+from shortlist.sources._browser import block_reason, headless_context
 from shortlist.sources.base import Source
 
 logger = logging.getLogger(__name__)
 
 _SITE = "https://www.welcometothejungle.com"
-_BAN_MARKERS = ("captcha", "Access Denied")
+# Text only a challenge page shows. Never bare "captcha": older-layout pages
+# carry a "recaptcha_key" in their config on every normal load.
+_BLOCK_MARKERS = ("Verify you are human", "Access Denied</title>")
+_EXPECTED_PATH = "/companies"  # both /companies/ and /companies-v1/
+_CARDS_TIMEOUT_MS = 15_000
 _JOB_LINK = 'a[href*="/companies/"][href*="/jobs/"]'
 _CALENDAR = 'use[href="#calendar"]'
 _TAGS = ("contract-type", "remote", "location")
@@ -60,6 +66,18 @@ def is_missing_page(url: str, html: str) -> bool:
         return True
     title = BeautifulSoup(html, "html.parser").title
     return title is not None and "Error 404" in title.get_text()
+
+
+def block_reason_for(*, status: int | None, url: str, title: str, html: str = "") -> str | None:
+    """Why a loaded company page looks like a block or challenge, or None."""
+    return block_reason(
+        status=status,
+        url=url,
+        expected_path=_EXPECTED_PATH,
+        title=title,
+        html=html,
+        markers=_BLOCK_MARKERS,
+    )
 
 
 def _url(href: str) -> HttpUrl:
@@ -148,8 +166,6 @@ def _parse_v1_card(thumb: Tag) -> RawJob | None:
 
 
 def parse_company_html(html: str) -> list[RawJob]:
-    if any(m.lower() in html.lower() for m in _BAN_MARKERS):
-        raise WelcomeToTheJungleBanDetectedError("ban marker in page")
     soup = BeautifulSoup(html, "html.parser")
     if soup.select_one(_V1_CARD) is not None:
         return [rj for t in soup.select(_V1_CARD) if (rj := _parse_v1_card(t)) is not None]
@@ -180,18 +196,35 @@ class WelcomeToTheJungleSource(Source):
         out: list[RawJob] = []
         async with headless_context() as ctx:
             page = await ctx.new_page()
-            for slug in self._each(self._slugs):
-                url = f"{_SITE}/en/companies/{slug}/jobs"
-                logger.info("welcometothejungle: fetching %s", url)
-                try:
-                    await page.goto(url, wait_until="domcontentloaded")
-                    if is_missing_page(page.url, await page.content()):
-                        logger.warning("welcometothejungle: no company page for %s", slug)
-                        continue
-                    await page.wait_for_selector(f"{_JOB_LINK}, {_V1_CARD}", timeout=15_000)
-                except Exception as e:  # noqa: BLE001 - a company with no jobs times out too
-                    logger.warning("welcometothejungle: %s load failed: %s", slug, e)
-                    continue
-                out.extend(parse_company_html(await page.content()))
-                await asyncio.sleep(self._rate)
+            for n, slug in enumerate(self._each(self._slugs)):
+                if n:  # pause between companies, whatever the last one did
+                    await asyncio.sleep(self._rate)
+                out.extend(await self._company(page, slug))
         return out
+
+    async def _company(self, page: Page, slug: str) -> list[RawJob]:
+        """One company's jobs. Raises the ban error on a block page."""
+        url = f"{_SITE}/en/companies/{slug}/jobs"
+        logger.info("welcometothejungle: fetching %s", url)
+        try:
+            response = await page.goto(url, wait_until="domcontentloaded")
+        except PlaywrightError as e:
+            logger.warning("welcometothejungle: %s load failed: %s", slug, e)
+            return []
+        status = response.status if response is not None else None
+        if is_missing_page(page.url, await page.content()):
+            logger.warning("welcometothejungle: no company page for %s", slug)
+            return []
+        if reason := block_reason_for(status=status, url=page.url, title=await page.title()):
+            raise WelcomeToTheJungleBanDetectedError(reason)
+        try:
+            await page.wait_for_selector(f"{_JOB_LINK}, {_V1_CARD}", timeout=_CARDS_TIMEOUT_MS)
+        except PlaywrightError:
+            # Markers are looked for only now: a challenge shows no job cards.
+            html = await page.content()
+            title = await page.title()
+            if reason := block_reason_for(status=status, url=page.url, title=title, html=html):
+                raise WelcomeToTheJungleBanDetectedError(reason) from None
+            logger.warning("welcometothejungle: no jobs shown for %s", slug)
+            return []
+        return parse_company_html(await page.content())
