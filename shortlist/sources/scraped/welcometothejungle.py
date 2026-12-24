@@ -9,6 +9,11 @@ page is read (the 30 newest jobs on most pages): robots.txt disallows the
 Two page layouts are in use. Most companies have the current one; some
 redirect to /companies-v1/<slug>/jobs, whose cards are `job-thumb-<uuid>`
 elements without the company name.
+
+Ids differ by layout: the current one takes the suffix of the job URL
+(`..._nantes_uhtp55qe`), the older one the card's UUID, because its URLs end
+in a city. The site shows no id common to both, so a company that moves
+between layouts shows its open jobs once more under new ids.
 """
 
 from __future__ import annotations
@@ -121,7 +126,8 @@ def _parse_card(link: Tag, card: Tag) -> RawJob:
     details = " · ".join(t for t in (contract, remote, location) if t)
     return RawJob(
         source="welcometothejungle",
-        external_id=href.rsplit("_", 1)[-1],  # .../staff-ai-engineer_nantes_uhtp55qe
+        # .../staff-ai-engineer_nantes_uhtp55qe, without any query or fragment
+        external_id=re.split(r"[?#]", href, maxsplit=1)[0].rsplit("_", 1)[-1],
         company=company,
         title=link.get_text(strip=True),
         url=_url(href),
@@ -176,25 +182,39 @@ def _or_skip(parse: Callable[..., RawJob | None], *tags: Tag) -> RawJob | None:
         return None
 
 
-def parse_company_html(html: str) -> list[RawJob]:
-    soup = BeautifulSoup(html, "html.parser")
-    if soup.select_one(_V1_CARD) is not None:
-        return [
-            rj
-            for thumb in soup.select(_V1_CARD)
-            if (rj := _or_skip(_parse_v1_card, thumb)) is not None
-        ]
+def _v1_jobs(soup: BeautifulSoup) -> list[RawJob]:
+    return [
+        rj for thumb in soup.select(_V1_CARD) if (rj := _or_skip(_parse_v1_card, thumb)) is not None
+    ]
+
+
+def _current_jobs(soup: BeautifulSoup) -> list[RawJob]:
     out: list[RawJob] = []
     seen: set[str] = set()
+    cardless: set[str] = set()
     for link in soup.select(_JOB_LINK):  # each card links its title twice
         href = str(link.get("href") or "")
+        if href in seen:
+            continue
         card = _card_of(link)
-        if href in seen or card is None:
+        if card is None:
+            cardless.add(href)
             continue
         seen.add(href)
         if (rj := _or_skip(_parse_card, link, card)) is not None:
             out.append(rj)
+    if missed := cardless - seen:
+        logger.warning(
+            "welcometothejungle: %d job link(s) without a card; the layout may have changed",
+            len(missed),
+        )
     return out
+
+
+def parse_company_html(html: str) -> list[RawJob]:
+    """Jobs on a company page, in either layout (older one first)."""
+    soup = BeautifulSoup(html, "html.parser")
+    return _v1_jobs(soup) or _current_jobs(soup)
 
 
 class WelcomeToTheJungleSource(Source):

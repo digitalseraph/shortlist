@@ -223,3 +223,32 @@ def test_one_bad_card_does_not_drop_the_rest() -> None:
         'href="http://exa mple/companies/spendesk/jobs/bad url"',
     )
     assert [j.title for j in parse_company_html(html)] == ["Senior Backend Engineer"]
+
+
+def test_stray_job_thumb_does_not_hide_current_layout_cards() -> None:
+    """An empty v1 result falls through to the current-layout parser."""
+    html = (
+        (FIXTURES / "welcometothejungle_doctolib.html")
+        .read_text()
+        .replace("<ul>", '<ul><div data-testid="job-thumb-promo"></div>')
+    )
+    assert len(parse_company_html(html)) == 3
+
+
+def test_job_links_without_a_card_are_reported(caplog: pytest.LogCaptureFixture) -> None:
+    html = (
+        (FIXTURES / "welcometothejungle_doctolib.html")
+        .read_text()
+        .replace('<use href="#calendar"></use>', "", 1)
+    )
+    assert len(parse_company_html(html)) == 2
+    assert "1 job link(s) without a card" in caplog.text
+
+
+def test_query_string_does_not_end_up_in_the_id() -> None:
+    html = (
+        (FIXTURES / "welcometothejungle_doctolib.html")
+        .read_text()
+        .replace("_nantes_uhtp55qe", "_nantes_uhtp55qe?q=abc#top")
+    )
+    assert parse_company_html(html)[0].external_id == "uhtp55qe"
