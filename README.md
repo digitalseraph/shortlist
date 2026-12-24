@@ -127,7 +127,7 @@ used by the TUI.
 | LinkedIn | Scraped | **disabled** | `linkedin_queries` |
 | Glassdoor | Scraped | **disabled** | `glassdoor_queries` |
 | Wellfound | Scraped | enabled | `wellfound_queries` |
-| Otta | Scraped | enabled | `otta_queries` |
+| Welcome to the Jungle | Scraped | enabled | `wttj_companies` |
 | HN Who is Hiring? | Curated | enabled | `hn_enabled: true` |
 | RemoteOK | Curated | enabled | `remoteok_enabled: true` |
 | Working Nomads | Curated | **disabled** | `workingnomads_enabled: true` |
