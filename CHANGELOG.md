@@ -9,7 +9,8 @@
 - Planned sources listed on the Sources page but not built yet: Built In, Dynamite Jobs,
   Idealist and Career Hound.
 - Welcome to the Jungle source: every job on the company pages listed in
-  `wttj_companies` (first page only, the 30 newest per company), read in a
+  `wttj_companies` (first page only, the 30 newest on most
+  company pages; the older page layout is read too), read in a
   headless browser.
 
 ### Changed

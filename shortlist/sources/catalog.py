@@ -346,7 +346,8 @@ CATALOG: tuple[SourceInfo, ...] = (
             ),
         ),
         caution=(
-            "Only the 30 newest jobs per company: robots.txt disallows the later pages. "
+            "Only the first page of each company's jobs, the 30 newest on most pages: "
+            "robots.txt disallows later pages. "
             "Job search on the site needs an account, so it isn't used."
         ),
     ),
