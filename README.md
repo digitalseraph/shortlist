@@ -130,6 +130,12 @@ used by the TUI.
 | Otta | Scraped | enabled | `otta_queries` |
 | HN Who is Hiring? | Curated | enabled | `hn_enabled: true` |
 | RemoteOK | Curated | enabled | `remoteok_enabled: true` |
+| Working Nomads | Curated | **disabled** | `workingnomads_enabled: true` |
+| PowerToFly | Curated | **disabled** | `powertofly_enabled: true` |
+| Work at a Startup | Scraped | **disabled** | `workatastartup_enabled: true` |
+| We Work Remotely | RSS | **disabled** | `weworkremotely_enabled: true` |
+| Jobspresso | RSS | **disabled** | `jobspresso_enabled: true` |
+| Virtual Vocations | RSS | **disabled** | `virtualvocations_enabled: true` |
 | RSS feeds | RSS | enabled | `rss_urls` |
 
 ATS APIs are the recommended primary path — public JSON, no scraping risk. Scraped sources are

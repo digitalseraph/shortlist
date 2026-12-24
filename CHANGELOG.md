@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- Remote job board sources, each switched on from the Sources page: We Work Remotely,
+  Jobspresso and Virtual Vocations (RSS feeds), Working Nomads and PowerToFly (public
+  JSON feeds), and Work at a Startup (Y Combinator's public jobs page).
+- Planned sources listed on the Sources page but not built yet: Built In, Dynamite Jobs,
+  Idealist and Career Hound.
+
+### Changed
+- The RSS entry parser takes the source name, so board feeds reuse it; the generic
+  RSS source is unchanged.
+
 ## [0.1.0] - 2026-04-29
 
 First feature-complete release. Implements the full Shortlist spec across
