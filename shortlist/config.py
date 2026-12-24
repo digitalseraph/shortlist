@@ -142,6 +142,12 @@ class Prefs(BaseModel):
     hn_enabled: bool = False
     remoteok_enabled: bool = False
     remotive_enabled: bool = False
+    weworkremotely_enabled: bool = False
+    jobspresso_enabled: bool = False
+    virtualvocations_enabled: bool = False
+    workingnomads_enabled: bool = False
+    powertofly_enabled: bool = False
+    workatastartup_enabled: bool = False
     wellfound_queries: list[str] = Field(default_factory=list)
     otta_queries: list[str] = Field(default_factory=list)
     rss_urls: list[str] = Field(default_factory=list)

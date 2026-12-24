@@ -1,0 +1,72 @@
+{
+ "items": [
+  {
+   "categories": [
+    "Supply Chain Management"
+   ],
+   "company_logo": {
+    "link": "https://assets.powertofly.com/original/afd139a59f014895bb0639f8c024851a.png",
+    "type": "image/jpeg"
+   },
+   "description": "AbbVie",
+   "enclosure": {
+    "link": "https://assets.powertofly.com/job-headers/common/small/25.jpg",
+    "type": "image/jpeg"
+   },
+   "guid": "https://powertofly.com/jobs/detail/2696028",
+   "job_location": "Sligo, C, Ireland",
+   "link": "https://powertofly.com/jobs/detail/2696028",
+   "published_on": "2026-12-23",
+   "section": [
+    "abbvie"
+   ],
+   "title": "Supply Chain Planner",
+   "type": "Onsite"
+  },
+  {
+   "categories": [],
+   "company_logo": {
+    "link": "https://assets.powertofly.com/original/afd139a59f014895bb0639f8c024851a.png",
+    "type": "image/jpeg"
+   },
+   "description": "AbbVie",
+   "enclosure": {
+    "link": "https://assets.powertofly.com/job-headers/common/small/40.jpg",
+    "type": "image/jpeg"
+   },
+   "guid": "https://powertofly.com/jobs/detail/2696031",
+   "job_location": "Ireland",
+   "link": "https://powertofly.com/jobs/detail/2696031",
+   "published_on": "2026-12-23",
+   "section": [
+    "abbvie"
+   ],
+   "title": "Production Operator - FTC",
+   "type": "Onsite"
+  },
+  {
+   "categories": [
+    "Sales"
+   ],
+   "company_logo": {
+    "link": "https://assets.powertofly.com/original/afd139a59f014895bb0639f8c024851a.png",
+    "type": "image/jpeg"
+   },
+   "description": "AbbVie",
+   "enclosure": {
+    "link": "https://assets.powertofly.com/job-headers/common/small/29.jpg",
+    "type": "image/jpeg"
+   },
+   "guid": "https://powertofly.com/jobs/detail/2696933",
+   "job_location": "Hong Kong, Hong Kong",
+   "link": "https://powertofly.com/jobs/detail/2696933",
+   "published_on": "2026-12-24",
+   "section": [
+    "abbvie"
+   ],
+   "title": "Senior Sales Specialist",
+   "type": "Onsite"
+  }
+ ],
+ "status": "ok"
+}

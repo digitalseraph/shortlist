@@ -21,7 +21,10 @@ logger = logging.getLogger(__name__)
 REMOTE_SCAN_CHARS = 2000
 
 
-def _entry_to_rawjob(entry: Any, *, channel_title: str, feed_url: str) -> RawJob | None:
+def entry_to_rawjob(
+    entry: Any, *, channel_title: str, feed_url: str, source: str = "rss"
+) -> RawJob | None:
+    """One feedparser entry as a job; `source` names the board it came from."""
     title = str(entry.get("title") or "").strip()
     link = str(entry.get("link") or "").strip()
     if not title or not link:
@@ -42,7 +45,7 @@ def _entry_to_rawjob(entry: Any, *, channel_title: str, feed_url: str) -> RawJob
 
     feed_host = urlparse(feed_url).netloc or "rss"
     return RawJob(
-        source="rss",
+        source=source,
         external_id=f"{feed_host}:{guid}",
         company=channel_title or feed_host,
         title=title,
@@ -60,7 +63,7 @@ def parse_feed(content: str | bytes, *, feed_url: str) -> list[RawJob]:
     return [
         rj
         for e in parsed.entries
-        if (rj := _entry_to_rawjob(e, channel_title=channel_title, feed_url=feed_url)) is not None
+        if (rj := entry_to_rawjob(e, channel_title=channel_title, feed_url=feed_url)) is not None
     ]
 
 
@@ -78,7 +81,7 @@ class RSSSource(Source):
                 parsed = feedparser.parse(url)
                 channel_title = str(parsed.feed.get("title") or "")
                 for e in parsed.entries:
-                    rj = _entry_to_rawjob(e, channel_title=channel_title, feed_url=url)
+                    rj = entry_to_rawjob(e, channel_title=channel_title, feed_url=url)
                     if rj is not None:
                         out.append(rj)
             except Exception as e:  # noqa: BLE001

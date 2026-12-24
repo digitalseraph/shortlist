@@ -55,7 +55,8 @@ def test_built_entries_point_at_real_prefs_fields() -> None:
 
 def test_planned_entries_are_never_enabled() -> None:
     planned = [info for info in catalog.CATALOG if not info.built]
-    for info in planned:  # none right now; kept for the next researched source
+    assert {info.key for info in planned} == {"builtin", "dynamitejobs", "idealist", "careerhound"}
+    for info in planned:
         assert catalog.is_enabled(_everything_configured(), info) is False
 
 

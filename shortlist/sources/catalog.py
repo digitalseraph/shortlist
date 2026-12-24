@@ -224,6 +224,23 @@ CATALOG: tuple[SourceInfo, ...] = (
         description="Recent remote jobs from RemoteOK's public feed.",
         flag="remoteok_enabled",
     ),
+    SourceInfo(
+        key="workingnomads",
+        label="Working Nomads",
+        access="Job search API",
+        targets="Remote jobs: development, finance, customer success, marketing and more",
+        description="Recent remote jobs from Working Nomads' public JSON feed.",
+        flag="workingnomads_enabled",
+    ),
+    SourceInfo(
+        key="powertofly",
+        label="PowerToFly",
+        access="Job search API",
+        targets="Jobs at employers recruiting for diverse teams, remote and on-site",
+        description="Recent jobs from PowerToFly's public jobs feed.",
+        flag="powertofly_enabled",
+        caution="The feed returns only 3 jobs a request, so each search adds a few.",
+    ),
     # --- feeds ----------------------------------------------------------------
     SourceInfo(
         key="hn_who_hiring",
@@ -232,6 +249,34 @@ CATALOG: tuple[SourceInfo, ...] = (
         targets="Startups and software engineering, often remote",
         description="This month's Hacker News 'Who is hiring?' thread.",
         flag="hn_enabled",
+    ),
+    SourceInfo(
+        key="weworkremotely",
+        label="We Work Remotely",
+        access="Feed",
+        targets="Remote jobs: programming, design, marketing, support and more",
+        description="The latest remote jobs from We Work Remotely's RSS feed.",
+        flag="weworkremotely_enabled",
+    ),
+    SourceInfo(
+        key="jobspresso",
+        label="Jobspresso",
+        access="Feed",
+        targets="Hand-picked remote jobs in tech, marketing and customer support",
+        description="The latest remote jobs from Jobspresso's RSS feed.",
+        flag="jobspresso_enabled",
+    ),
+    SourceInfo(
+        key="virtualvocations",
+        label="Virtual Vocations",
+        access="Feed",
+        targets="Remote and work-from-home jobs across industries",
+        description="The latest remote jobs from Virtual Vocations' RSS feed.",
+        flag="virtualvocations_enabled",
+        caution=(
+            "Listings carry a teaser only, without the employer; full details need a "
+            "paid Virtual Vocations account."
+        ),
     ),
     SourceInfo(
         key="rss",
@@ -294,6 +339,52 @@ CATALOG: tuple[SourceInfo, ...] = (
         targets="Tech and startup jobs (now Welcome to the Jungle)",
         description="Searches Otta's curated tech job listings.",
         fields=(Setting("otta_queries", "Searches", "One search per line."),),
+    ),
+    SourceInfo(
+        key="workatastartup",
+        label="Work at a Startup",
+        access="Scraped",
+        targets="Jobs at Y Combinator startups",
+        description="The newest jobs on Y Combinator's Work at a Startup page (plain HTML).",
+        flag="workatastartup_enabled",
+        caution="Reads the public jobs page, which shows the 30 newest jobs only.",
+    ),
+    # --- planned: researched, not built yet --------------------------------------
+    SourceInfo(
+        key="builtin",
+        label="Built In",
+        access="Scraped",
+        targets="Tech jobs at startups and tech companies, by US city",
+        description="Built In's job listings (server-rendered HTML).",
+        caution="Not built yet.",
+        built=False,
+    ),
+    SourceInfo(
+        key="dynamitejobs",
+        label="Dynamite Jobs",
+        access="Scraped",
+        targets="Remote jobs at remote-first companies",
+        description="Dynamite Jobs' remote listings (server-rendered HTML).",
+        caution="Not built yet. The site blocks job-alert bots.",
+        built=False,
+    ),
+    SourceInfo(
+        key="idealist",
+        label="Idealist",
+        access="Scraped",
+        targets="Nonprofit and mission-driven jobs",
+        description="Idealist's job search (Algolia-backed).",
+        caution="Not built yet. Needs a headless browser.",
+        built=False,
+    ),
+    SourceInfo(
+        key="careerhound",
+        label="Career Hound",
+        access="Scraped",
+        targets="Remote jobs by category",
+        description="Career Hound's remote job listings.",
+        caution="Not built yet. Listings sit behind a category gate that needs a headless browser.",
+        built=False,
     ),
 )
 
