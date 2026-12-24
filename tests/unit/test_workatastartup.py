@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import httpx
+import pytest
 import respx
 
 from shortlist.sources.curated.workatastartup import WorkAtAStartupSource, parse_page
@@ -38,8 +39,9 @@ def test_salary_and_remote_come_from_the_listing() -> None:
     assert job.remote is True  # "... / Remote (US)"
 
 
-def test_page_without_data_yields_nothing() -> None:
+def test_page_without_data_yields_nothing_and_says_so(caplog: pytest.LogCaptureFixture) -> None:
     assert parse_page("<html><body>Sign in</body></html>") == []
+    assert "no page data" in caplog.text
 
 
 @respx.mock

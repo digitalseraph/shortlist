@@ -61,6 +61,7 @@ def parse_job(item: dict[str, Any], *, now: datetime) -> RawJob | None:
 def parse_page(text: str) -> list[RawJob]:
     match = _DATA_PAGE.search(text)
     if match is None:
+        logger.warning("workatastartup: no page data; the page layout may have changed")
         return []
     try:
         data = json.loads(html.unescape(match.group(1)))
