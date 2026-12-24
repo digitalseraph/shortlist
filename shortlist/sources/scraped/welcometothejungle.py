@@ -16,7 +16,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from typing import ClassVar
 
@@ -151,6 +151,8 @@ def _parse_v1_card(thumb: Tag) -> RawJob | None:
         posted = datetime.fromisoformat(str(time_el["datetime"])) if time_el else None
     except ValueError:
         posted = None
+    if posted is not None and posted.tzinfo is None:
+        posted = posted.replace(tzinfo=UTC)  # site times are UTC
     return RawJob(
         source="welcometothejungle",
         # The href ends in a city, not an id, so the card's UUID identifies it.
@@ -165,10 +167,23 @@ def _parse_v1_card(thumb: Tag) -> RawJob | None:
     )
 
 
+def _or_skip(parse: Callable[..., RawJob | None], *tags: Tag) -> RawJob | None:
+    """One malformed card is logged and skipped, not the whole page."""
+    try:
+        return parse(*tags)
+    except ValueError as e:  # pydantic's ValidationError is a ValueError
+        logger.warning("welcometothejungle: skipped a job card: %s", e)
+        return None
+
+
 def parse_company_html(html: str) -> list[RawJob]:
     soup = BeautifulSoup(html, "html.parser")
     if soup.select_one(_V1_CARD) is not None:
-        return [rj for t in soup.select(_V1_CARD) if (rj := _parse_v1_card(t)) is not None]
+        return [
+            rj
+            for thumb in soup.select(_V1_CARD)
+            if (rj := _or_skip(_parse_v1_card, thumb)) is not None
+        ]
     out: list[RawJob] = []
     seen: set[str] = set()
     for link in soup.select(_JOB_LINK):  # each card links its title twice
@@ -177,7 +192,8 @@ def parse_company_html(html: str) -> list[RawJob]:
         if href in seen or card is None:
             continue
         seen.add(href)
-        out.append(_parse_card(link, card))
+        if (rj := _or_skip(_parse_card, link, card)) is not None:
+            out.append(rj)
     return out
 
 

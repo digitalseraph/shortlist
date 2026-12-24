@@ -199,3 +199,27 @@ def test_fetch_pauses_between_companies_whatever_each_returned(
     source = wttj.WelcomeToTheJungleSource(companies=["a", "b", "c"], rate_limit_seconds=3)
     assert list(source.fetch(None)) == []
     assert sleeps == [3, 3]
+
+
+def _v1_page() -> str:
+    return (FIXTURES / "welcometothejungle_spendesk_v1.html").read_text()
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("2026-12-24T00:04:00", datetime(2026, 12, 24, 0, 4, tzinfo=UTC)),
+        ("2026-12-24", datetime(2026, 12, 24, tzinfo=UTC)),
+    ],
+)
+def test_older_layout_date_without_offset_is_utc(value: str, expected: datetime) -> None:
+    html = _v1_page().replace("2026-12-24T00:04:00Z", value)
+    assert parse_company_html(html)[0].posted_at == expected
+
+
+def test_one_bad_card_does_not_drop_the_rest() -> None:
+    html = _v1_page().replace(
+        'href="/en/companies/spendesk/jobs/account-executive-full-stack-spain_barcelona"',
+        'href="http://exa mple/companies/spendesk/jobs/bad url"',
+    )
+    assert [j.title for j in parse_company_html(html)] == ["Senior Backend Engineer"]
