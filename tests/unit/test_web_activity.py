@@ -52,3 +52,8 @@ def test_friendly_time_names_the_day_otherwise() -> None:
 def test_single_request_sources_count_requests(key: str) -> None:
     bar = SourceBar(key, key, "running", done=0, total=1, label="", jobs=0)
     assert bar.steps == "0 of 1 request"
+
+
+def test_welcome_to_the_jungle_counts_companies() -> None:
+    bar = SourceBar("welcometothejungle", "WTTJ", "running", done=1, total=3, label="", jobs=0)
+    assert bar.steps == "1 of 3 companies"

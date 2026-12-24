@@ -132,3 +132,21 @@ def test_search_locations_are_canonicalised() -> None:
 def test_unknown_search_location_is_named_in_the_error() -> None:
     with pytest.raises(ValidationError, match="not a known place: 'Brunswik, GA'"):
         Prefs.model_validate(_prefs_data(search_locations=["Brunswik, GA"]))
+
+
+def test_retired_otta_queries_are_ignored(tmp_path: Path) -> None:
+    """Otta search needs an account now; old prefs files that list it still load."""
+    path = tmp_path / "prefs.yaml"
+    path.write_text(yaml.safe_dump(_prefs_data(otta_queries=["Backend Engineer"])))
+    prefs = load_prefs(path)
+    assert "otta_queries" not in prefs.model_dump()
+
+
+def test_prefs_reads_welcome_to_the_jungle_companies() -> None:
+    prefs = Prefs.model_validate(_prefs_data(wttj_companies=[" doctolib ", ""]))
+    assert prefs.wttj_companies == ["doctolib"]
+
+
+def test_other_unknown_prefs_keys_are_still_rejected() -> None:
+    with pytest.raises(ValidationError):
+        Prefs.model_validate(_prefs_data(otta_querys=["typo"]))

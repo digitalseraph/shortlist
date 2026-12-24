@@ -89,7 +89,7 @@ Playwright + Chromium — higher yield, higher risk
 | LinkedIn | **disabled** | Aggressive bot detection |
 | Glassdoor | **disabled** | Aggressive bot detection |
 | Wellfound | enabled | Moderate |
-| Otta | enabled | Moderate |
+| Welcome to the Jungle | enabled | Moderate |
 
 Ban detected → 24 h auto-cooldown recorded in DB.
 `shortlist sources clear-cooldown indeed` to unblock manually.

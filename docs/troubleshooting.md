@@ -1,6 +1,6 @@
 # Troubleshooting
 
-## Scraped sources (Indeed, LinkedIn, Glassdoor, Wellfound, Otta)
+## Scraped sources (Indeed, LinkedIn, Glassdoor, Wellfound, Welcome to the Jungle)
 
 ### Why scraped sources are disabled by default
 
@@ -9,7 +9,7 @@ CAPTCHAs after a small number of requests. When detected, the source is placed i
 cooldown** recorded in the `sources` table (`cooldown_until` column). Fetches skip cooled
 sources silently.
 
-Wellfound and Otta are enabled by default but carry the same scraping risk.
+Wellfound and Welcome to the Jungle are enabled by default but carry the same scraping risk.
 
 **ATS APIs (Greenhouse, Lever, Ashby, Workable, SmartRecruiters) are the recommended primary
 path.** They use public JSON APIs, pose no ban risk, and are faster.
