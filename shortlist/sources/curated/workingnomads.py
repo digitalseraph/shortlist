@@ -1,0 +1,74 @@
+"""Working Nomads public JSON source.
+
+API: https://www.workingnomads.com/api/exposed_jobs/ (recent remote jobs,
+all categories, one request).
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Iterator
+from contextlib import suppress
+from datetime import datetime
+from typing import Any, ClassVar
+
+import httpx
+from pydantic import HttpUrl
+
+from shortlist.models import RawJob
+from shortlist.sources.base import Source
+
+logger = logging.getLogger(__name__)
+
+_API = "https://www.workingnomads.com/api/exposed_jobs/"
+
+
+def parse_job(item: dict[str, Any]) -> RawJob | None:
+    try:
+        url = str(item["url"])
+        company = str(item["company_name"])
+        title = str(item["title"])
+        published = str(item["pub_date"])
+    except KeyError:
+        return None
+    return RawJob(
+        source="workingnomads",
+        external_id=url.rstrip("/").rsplit("/", 1)[-1],  # .../job/go/2115893/
+        company=company,
+        title=title,
+        url=HttpUrl(url),
+        posted_at=datetime.fromisoformat(published),
+        location=str(item.get("location") or "") or None,
+        remote=True,
+        description_md=str(item.get("description") or "") or None,
+    )
+
+
+def parse_payload(payload: list[dict[str, Any]]) -> list[RawJob]:
+    return [rj for it in payload if (rj := parse_job(it)) is not None]
+
+
+class WorkingNomadsSource(Source):
+    name: ClassVar[str] = "workingnomads"
+
+    def __init__(self, *, timeout: float = 30.0):
+        self._client = httpx.Client(
+            timeout=timeout,
+            headers={"User-Agent": "Mozilla/5.0 shortlist/0.1"},
+        )
+
+    def __del__(self) -> None:
+        with suppress(Exception):
+            self._client.close()
+
+    def fetch(self, since: datetime | None) -> Iterator[RawJob]:  # noqa: ARG002
+        self._step(0, 1)
+        try:
+            resp = self._client.get(_API)
+            resp.raise_for_status()
+        except httpx.HTTPError as e:
+            logger.warning("workingnomads: fetch failed: %s", e)
+            return iter([])
+        finally:
+            self._step(1, 1)
+        return iter(parse_payload(resp.json()))
