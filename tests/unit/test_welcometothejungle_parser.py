@@ -12,6 +12,7 @@ from shortlist.sources.scraped.welcometothejungle import (
     WelcomeToTheJungleBanDetectedError,
     company_slug,
     is_fully_remote,
+    is_missing_page,
     parse_company_html,
 )
 
@@ -113,3 +114,18 @@ def test_older_layout_fully_remote_card() -> None:
 )
 def test_remote_wording(text: str, expected: bool) -> None:
     assert is_fully_remote(text) is expected
+
+
+_NOT_FOUND = "<html><head><title>Error 404</title></head><body>Page not found</body></html>"
+
+
+@pytest.mark.parametrize(
+    ("url", "html", "expected"),
+    [
+        ("https://www.welcometothejungle.com/en/404", "<html></html>", True),
+        ("https://www.welcometothejungle.com/en/companies/alan/jobs", _NOT_FOUND, True),
+        ("https://www.welcometothejungle.com/en/companies/doctolib/jobs", "<html></html>", False),
+    ],
+)
+def test_wrong_slug_lands_on_the_404_page(url: str, html: str, expected: bool) -> None:
+    assert is_missing_page(url, html) is expected

@@ -54,6 +54,14 @@ def is_fully_remote(text: str) -> bool:
     return bool(_FULLY_REMOTE.search(text))
 
 
+def is_missing_page(url: str, html: str) -> bool:
+    """A wrong company slug lands on /en/404, titled "Error 404"."""
+    if url.rstrip("/").endswith("/404"):
+        return True
+    title = BeautifulSoup(html, "html.parser").title
+    return title is not None and "Error 404" in title.get_text()
+
+
 def _url(href: str) -> HttpUrl:
     return HttpUrl(f"{_SITE}{href}" if href.startswith("/") else href)
 
@@ -177,7 +185,10 @@ class WelcomeToTheJungleSource(Source):
                 logger.info("welcometothejungle: fetching %s", url)
                 try:
                     await page.goto(url, wait_until="domcontentloaded")
-                    await page.wait_for_selector(_JOB_LINK, timeout=15_000)
+                    if is_missing_page(page.url, await page.content()):
+                        logger.warning("welcometothejungle: no company page for %s", slug)
+                        continue
+                    await page.wait_for_selector(f"{_JOB_LINK}, {_V1_CARD}", timeout=15_000)
                 except Exception as e:  # noqa: BLE001 - a company with no jobs times out too
                     logger.warning("welcometothejungle: %s load failed: %s", slug, e)
                     continue
