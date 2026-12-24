@@ -333,12 +333,22 @@ CATALOG: tuple[SourceInfo, ...] = (
         fields=(Setting("wellfound_queries", "Searches", "One search per line."),),
     ),
     SourceInfo(
-        key="otta",
-        label="Otta",
+        key="welcometothejungle",
+        label="Welcome to the Jungle",
         access="Scraped",
-        targets="Tech and startup jobs (now Welcome to the Jungle)",
-        description="Searches Otta's curated tech job listings.",
-        fields=(Setting("otta_queries", "Searches", "One search per line."),),
+        targets="Tech and startup jobs in Europe and the US (formerly Otta)",
+        description="Every job on the company pages you list, read in a headless browser.",
+        fields=(
+            Setting(
+                "wttj_companies",
+                "Companies",
+                "The name in welcometothejungle.com/en/companies/<company>/jobs, one per line.",
+            ),
+        ),
+        caution=(
+            "Only the 30 newest jobs per company: robots.txt disallows the later pages. "
+            "Job search on the site needs an account, so it isn't used."
+        ),
     ),
     SourceInfo(
         key="workatastartup",
