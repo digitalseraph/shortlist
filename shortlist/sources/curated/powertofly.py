@@ -25,6 +25,11 @@ logger = logging.getLogger(__name__)
 _API = "https://powertofly.com/jobs/rss/"
 
 
+def _utc(dt: datetime) -> datetime:
+    """Dates without an offset are read as UTC."""
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
+
+
 def parse_job(item: dict[str, Any]) -> RawJob | None:
     try:
         link = str(item["link"])
@@ -40,15 +45,24 @@ def parse_job(item: dict[str, Any]) -> RawJob | None:
         company=company,
         title=title,
         url=HttpUrl(link),
-        posted_at=datetime.fromisoformat(published).replace(tzinfo=UTC),
+        posted_at=_utc(datetime.fromisoformat(published)),
         location=location or None,
         remote=says_remote(title, f"{item.get('type') or ''} {location}"),
     )
 
 
+def _parse_or_skip(item: dict[str, Any]) -> RawJob | None:
+    """One malformed item (bad date or URL) is logged and skipped, not the whole feed."""
+    try:
+        return parse_job(item)
+    except ValueError as e:  # pydantic's ValidationError is a ValueError
+        logger.warning("powertofly: skipped an item: %s", e)
+        return None
+
+
 def parse_payload(payload: dict[str, Any]) -> list[RawJob]:
     items = payload.get("items") or []
-    return [rj for it in items if (rj := parse_job(it)) is not None]
+    return [rj for it in items if (rj := _parse_or_skip(it)) is not None]
 
 
 class PowerToFlySource(Source):

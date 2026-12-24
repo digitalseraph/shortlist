@@ -28,3 +28,16 @@ def test_parse_workingnomads_payload() -> None:
 
 def test_item_without_a_url_is_skipped() -> None:
     assert parse_job({"title": "Engineer", "company_name": "Acme"}) is None
+
+
+def test_one_bad_item_does_not_drop_the_rest() -> None:
+    good = json.loads((FIXTURES / "workingnomads.json").read_text())[0]
+    bad = good | {"pub_date": "not a date"}
+    assert [j.external_id for j in parse_payload([bad, good])] == ["2115893"]
+
+
+def test_naive_pub_date_is_read_as_utc() -> None:
+    item = json.loads((FIXTURES / "workingnomads.json").read_text())[0]
+    job = parse_job(item | {"pub_date": "2026-12-21T14:42:35"})
+    assert job is not None
+    assert job.posted_at == datetime(2026, 12, 21, 14, 42, 35, tzinfo=UTC)

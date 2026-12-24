@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Iterator
 from contextlib import suppress
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, ClassVar
 
 import httpx
@@ -21,6 +21,11 @@ from shortlist.sources.base import Source
 logger = logging.getLogger(__name__)
 
 _API = "https://www.workingnomads.com/api/exposed_jobs/"
+
+
+def _utc(dt: datetime) -> datetime:
+    """Dates without an offset are read as UTC."""
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
 
 
 def parse_job(item: dict[str, Any]) -> RawJob | None:
@@ -37,15 +42,24 @@ def parse_job(item: dict[str, Any]) -> RawJob | None:
         company=company,
         title=title,
         url=HttpUrl(url),
-        posted_at=datetime.fromisoformat(published),
+        posted_at=_utc(datetime.fromisoformat(published)),
         location=str(item.get("location") or "") or None,
         remote=True,
         description_md=str(item.get("description") or "") or None,
     )
 
 
+def _parse_or_skip(item: dict[str, Any]) -> RawJob | None:
+    """One malformed item (bad date or URL) is logged and skipped, not the whole feed."""
+    try:
+        return parse_job(item)
+    except ValueError as e:  # pydantic's ValidationError is a ValueError
+        logger.warning("workingnomads: skipped an item: %s", e)
+        return None
+
+
 def parse_payload(payload: list[dict[str, Any]]) -> list[RawJob]:
-    return [rj for it in payload if (rj := parse_job(it)) is not None]
+    return [rj for it in payload if (rj := _parse_or_skip(it)) is not None]
 
 
 class WorkingNomadsSource(Source):
