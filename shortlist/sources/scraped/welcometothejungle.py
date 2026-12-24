@@ -3,7 +3,12 @@
 Job search on the site now needs an account, but each company's page,
 https://www.welcometothejungle.com/en/companies/<slug>/jobs, is public. Plain
 HTTP gets a redirect loop, so a headless browser loads it. Only the first
-page (30 newest jobs) is read: robots.txt disallows the `?page=2` query string.
+page is read (the 30 newest jobs on most pages): robots.txt disallows the
+`?page=2` query string.
+
+Two page layouts are in use. Most companies have the current one; some
+redirect to /companies-v1/<slug>/jobs, whose cards are `job-thumb-<uuid>`
+elements without the company name.
 """
 
 from __future__ import annotations
@@ -30,6 +35,8 @@ _JOB_LINK = 'a[href*="/companies/"][href*="/jobs/"]'
 _CALENDAR = 'use[href="#calendar"]'
 _TAGS = ("contract-type", "remote", "location")
 _SLUG = re.compile(r"/companies/([^/?#]+)")
+_V1_CARD = '[data-testid^="job-thumb-"]'
+_FULLY_REMOTE = re.compile(r"\bfull(y)?[- ]remote\b", re.IGNORECASE)
 
 
 class WelcomeToTheJungleBanDetectedError(RuntimeError):
@@ -40,6 +47,15 @@ def company_slug(entry: str) -> str:
     """A company's slug from the slug itself or a link to its page."""
     m = _SLUG.search(entry)
     return m.group(1) if m else entry.strip().strip("/")
+
+
+def is_fully_remote(text: str) -> bool:
+    """Only full remote counts: "A few days (at) home" and "Occasional remote" are hybrid."""
+    return bool(_FULLY_REMOTE.search(text))
+
+
+def _url(href: str) -> HttpUrl:
+    return HttpUrl(f"{_SITE}{href}" if href.startswith("/") else href)
 
 
 def _card_of(link: Tag) -> Tag | None:
@@ -69,6 +85,7 @@ def _posted(card: Tag) -> datetime:
 
 
 def _parse_card(link: Tag, card: Tag) -> RawJob:
+    """A card in the current layout."""
     href = str(link.get("href") or "")
     company_el = link.find_next("p")
     paragraphs = [p.get_text(strip=True) for p in card.select("p")]
@@ -81,11 +98,44 @@ def _parse_card(link: Tag, card: Tag) -> RawJob:
         external_id=href.rsplit("_", 1)[-1],  # .../staff-ai-engineer_nantes_uhtp55qe
         company=company,
         title=link.get_text(strip=True),
-        url=HttpUrl(f"{_SITE}{href}" if href.startswith("/") else href),
+        url=_url(href),
         posted_at=_posted(card),
         location=location or None,
-        remote="fully remote" in remote.lower(),  # "A few days home" is hybrid
+        remote=is_fully_remote(remote),
         description_md="\n\n".join(t for t in (summary, details) if t) or None,
+    )
+
+
+def _parse_v1_card(thumb: Tag) -> RawJob | None:
+    """A card in the older layout: tags in order contract, location, remote."""
+    link = thumb.select_one('a[href*="/jobs/"]')
+    if link is None:
+        return None
+    href = str(link.get("href") or "")
+    heading = link.select_one("h2") or link
+    tags_el = link.find_next_sibling("div")
+    tags = (
+        [d.get_text(strip=True) for d in tags_el.find_all("div", recursive=False)]
+        if tags_el
+        else []
+    )
+    contract, location, remote = (tags + ["", "", ""])[:3]
+    time_el = thumb.select_one("time[datetime]")
+    try:
+        posted = datetime.fromisoformat(str(time_el["datetime"])) if time_el else None
+    except ValueError:
+        posted = None
+    return RawJob(
+        source="welcometothejungle",
+        # The href ends in a city, not an id, so the card's UUID identifies it.
+        external_id=str(thumb.get("data-object-id") or href),
+        company=company_slug(href).replace("-", " ").title(),
+        title=heading.get_text(strip=True),
+        url=_url(href),
+        posted_at=posted or datetime.now(UTC),
+        location=location or None,
+        remote=is_fully_remote(remote),
+        description_md=" · ".join(t for t in (contract, remote, location) if t) or None,
     )
 
 
@@ -93,6 +143,8 @@ def parse_company_html(html: str) -> list[RawJob]:
     if any(m.lower() in html.lower() for m in _BAN_MARKERS):
         raise WelcomeToTheJungleBanDetectedError("ban marker in page")
     soup = BeautifulSoup(html, "html.parser")
+    if soup.select_one(_V1_CARD) is not None:
+        return [rj for t in soup.select(_V1_CARD) if (rj := _parse_v1_card(t)) is not None]
     out: list[RawJob] = []
     seen: set[str] = set()
     for link in soup.select(_JOB_LINK):  # each card links its title twice
