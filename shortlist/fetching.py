@@ -42,9 +42,17 @@ from shortlist.sources.base import Source
 from shortlist.sources.curated.adzuna import AdzunaSource
 from shortlist.sources.curated.hn_who_hiring import HNWhoHiringSource
 from shortlist.sources.curated.jooble import JoobleSource
+from shortlist.sources.curated.powertofly import PowerToFlySource
 from shortlist.sources.curated.remoteok import RemoteOKSource
 from shortlist.sources.curated.remotive import RemotiveSource
 from shortlist.sources.curated.usajobs import USAJobsSource
+from shortlist.sources.curated.workatastartup import WorkAtAStartupSource
+from shortlist.sources.curated.workingnomads import WorkingNomadsSource
+from shortlist.sources.feeds.boards import (
+    JobspressoSource,
+    VirtualVocationsSource,
+    WeWorkRemotelySource,
+)
 from shortlist.sources.feeds.rss import RSSSource
 from shortlist.sources.scraped.glassdoor import GlassdoorBanDetectedError, GlassdoorSource
 from shortlist.sources.scraped.indeed import IndeedBanDetectedError, IndeedSource
@@ -112,6 +120,18 @@ def build_sources(prefs: Prefs) -> list[Source]:
         sources.append(RemoteOKSource())
     if prefs.remotive_enabled:
         sources.append(RemotiveSource())
+    if prefs.weworkremotely_enabled:
+        sources.append(WeWorkRemotelySource())
+    if prefs.jobspresso_enabled:
+        sources.append(JobspressoSource())
+    if prefs.virtualvocations_enabled:
+        sources.append(VirtualVocationsSource())
+    if prefs.workingnomads_enabled:
+        sources.append(WorkingNomadsSource())
+    if prefs.powertofly_enabled:
+        sources.append(PowerToFlySource())
+    if prefs.workatastartup_enabled:
+        sources.append(WorkAtAStartupSource())
     if prefs.wellfound_queries:
         sources.append(WellfoundSource(queries=prefs.wellfound_queries))
     if prefs.otta_queries:

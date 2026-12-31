@@ -135,7 +135,9 @@ def upsert_job(path: Path, raw: RawJob, *, now: datetime | None = None) -> Job:
                 company        = excluded.company,
                 title          = excluded.title,
                 url            = excluded.url,
-                posted_at      = excluded.posted_at,
+                -- never later: dateless sources send "now" on every fetch.
+                -- Fixed-width UTC ISO strings, so MIN compares as time.
+                posted_at      = MIN(jobs.posted_at, excluded.posted_at),
                 location       = excluded.location,
                 remote         = excluded.remote,
                 comp_min       = excluded.comp_min,

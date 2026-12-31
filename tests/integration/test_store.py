@@ -106,6 +106,16 @@ def test_upsert_updates_existing_job(db_path):
     assert b.title == "New Title"
 
 
+def test_refetch_never_moves_posted_at_later(db_path):
+    """Dateless sources stamp each fetch with now; the job must still age."""
+    migrate(db_path)
+    first = upsert_job(db_path, _raw())
+    later = _raw().model_copy(update={"posted_at": datetime(2026, 5, 9, tzinfo=UTC)})
+    assert upsert_job(db_path, later).posted_at == first.posted_at
+    earlier = _raw().model_copy(update={"posted_at": datetime(2026, 4, 1, tzinfo=UTC)})
+    assert upsert_job(db_path, earlier).posted_at == datetime(2026, 4, 1, tzinfo=UTC)
+
+
 def test_list_jobs_returns_all(db_path):
     migrate(db_path)
     upsert_job(db_path, _raw("gh_1"))

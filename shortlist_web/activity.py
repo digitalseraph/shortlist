@@ -61,6 +61,12 @@ _UNITS = {
     "remotive": _REQUEST,
     "remoteok": _REQUEST,
     "hn_who_hiring": _REQUEST,
+    "weworkremotely": _REQUEST,
+    "jobspresso": _REQUEST,
+    "virtualvocations": _REQUEST,
+    "workingnomads": _REQUEST,
+    "powertofly": _REQUEST,
+    "workatastartup": _REQUEST,
 }
 _SEARCH = ("search", "searches")
 

@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from shortlist_web.activity import friendly_time, plain_summary
+from shortlist_web.activity import SourceBar, friendly_time, plain_summary
 
 
 @pytest.mark.parametrize(
@@ -36,3 +36,19 @@ def test_friendly_time_names_the_day_otherwise() -> None:
     old = (datetime.now(UTC) - timedelta(days=40)).isoformat(timespec="seconds")
     assert " at " in friendly_time(old)
     assert not friendly_time(old).startswith("today")
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "weworkremotely",
+        "jobspresso",
+        "virtualvocations",
+        "workingnomads",
+        "powertofly",
+        "workatastartup",
+    ],
+)
+def test_single_request_sources_count_requests(key: str) -> None:
+    bar = SourceBar(key, key, "running", done=0, total=1, label="", jobs=0)
+    assert bar.steps == "0 of 1 request"

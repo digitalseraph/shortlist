@@ -1,0 +1,22 @@
+[
+ {
+  "url": "https://www.workingnomads.com/job/go/2115893/",
+  "title": "Senior Data Engineer",
+  "description": "<p>Lemon.io helps companies in the US and Europe hire experienced engineers.</p>",
+  "company_name": "lemon.io",
+  "category_name": "Development",
+  "tags": "data engineering,snowflake,python,aws,gcp",
+  "location": "Europe, Latin America, APAC, Middle East, USA, Canada, Morocco, South Africa",
+  "pub_date": "2026-12-21T14:42:35-05:00"
+ },
+ {
+  "url": "https://www.workingnomads.com/job/go/2104337/",
+  "title": "Relentlessly Curious Payments Operations Specialist",
+  "description": "<h1>About Us</h1>\n<p>We are YNAB, a fintech company with a mission: to help people get good at money.</p>",
+  "company_name": "YNAB",
+  "category_name": "Finance",
+  "tags": "operations specialist,fintech,reporting,accounting,data",
+  "location": "Anywhere in PT, MT, CT, ET in the United States",
+  "pub_date": "2026-12-17T04:16:56-05:00"
+ }
+]

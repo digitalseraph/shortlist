@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"
+	xmlns:content="http://purl.org/rss/1.0/modules/content/"
+	xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+	xmlns:dc="http://purl.org/dc/elements/1.1/"
+	xmlns:atom="http://www.w3.org/2005/Atom"
+	xmlns:sy="http://purl.org/rss/1.0/modules/syndication/"
+	xmlns:slash="http://purl.org/rss/1.0/modules/slash/"
+	>
+
+<channel>
+	<title>Jobs &#8211; Jobspresso</title>
+	<atom:link href="https://jobspresso.co/feed/?post_type=job_listing" rel="self" type="application/rss+xml" />
+	<link>https://jobspresso.co</link>
+	<description>Jobspresso is the easiest way to find remote jobs and careers at interesting and innovative companies.</description>
+	<lastBuildDate>Wed, 23 Dec 2026 14:27:57 +0000</lastBuildDate>
+	<language>en-US</language>
+	<sy:updatePeriod>
+	hourly	</sy:updatePeriod>
+	<sy:updateFrequency>
+	1	</sy:updateFrequency>
+	<generator>https://wordpress.org/?v=7.2</generator>
+
+<image>
+	<url>https://jobspresso.co/wp-content/uploads/cropped-social-square-1080-32x32.png</url>
+	<title>Jobs &#8211; Jobspresso</title>
+	<link>https://jobspresso.co</link>
+	<width>32</width>
+	<height>32</height>
+</image> 
+<site xmlns="com-wordpress:feed-additions:1">88453655</site>	<item>
+		<title>Associate Customer Success Manager</title>
+		<link>https://jobspresso.co/job/associate-customer-success-manager-five9/</link>
+		
+		<dc:creator><![CDATA[Five9<br>⚲&nbsp;Latin America]]></dc:creator>
+		<pubDate>Wed, 23 Dec 2026 14:27:57 +0000</pubDate>
+				<guid isPermaLink="false">https://jobspresso.co/job/associate-customer-success-manager-five9/</guid>
+
+					<description><![CDATA[<p>Five9 is a leader in AI-powered cloud contact center software, serving thousands of customers around the world and powering billions of customer interactions every year. We help enterprises deliver smarter customer experience with every interaction, turning every customer conversation into an opportunity to build trust, deepen loyalty, and drive growth. Our Genius CX platform combines</p>]]></description>
+										<content:encoded><![CDATA[<p>Five9 is a leader in AI-powered cloud contact center software, serving thousands of customers around the world and powering billions of customer interactions every year. We help enterprises deliver smarter customer experience with every interaction, turning every customer conversation into an opportunity to build trust, deepen loyalty, and drive growth. Our Genius CX platform combines</p>]]></content:encoded>
+					
+		
+		
+		<post-id xmlns="com-wordpress:feed-additions:1">171038</post-id>	</item>
+    <item>
+		<title>Partner Success Associate</title>
+		<link>https://jobspresso.co/job/partner-success-associate-five9/</link>
+		
+		<dc:creator><![CDATA[Five9<br>⚲&nbsp;Latin America]]></dc:creator>
+		<pubDate>Wed, 23 Dec 2026 14:27:55 +0000</pubDate>
+				<guid isPermaLink="false">https://jobspresso.co/job/partner-success-associate-five9/</guid>
+
+					<description><![CDATA[<p>Five9 is a leader in AI-powered cloud contact center software, serving thousands of customers around the world and powering billions of customer interactions every year. We help enterprises deliver smarter customer experience with every interaction, turning every customer conversation into an opportunity to build trust, deepen loyalty, and drive growth. Our Genius CX platform combines</p>]]></description>
+										<content:encoded><![CDATA[<p>Five9 is a leader in AI-powered cloud contact center software, serving thousands of customers around the world and powering billions of customer interactions every year. We help enterprises deliver smarter customer experience with every interaction, turning every customer conversation into an opportunity to build trust, deepen loyalty, and drive growth. Our Genius CX platform combines</p>]]></content:encoded>
+					
+		
+		
+		<post-id xmlns="com-wordpress:feed-additions:1">171037</post-id>	</item>
+  </channel>
+</rss>
