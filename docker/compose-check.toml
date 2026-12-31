@@ -1,0 +1,32 @@
+# What the maintainer's compose-check tool tests: it starts compose.yaml from a
+# fresh clone in Docker and Podman, and checks live changes and that data stays.
+ports = ["WEB_PORT"]
+path = "/p/local/"
+tests = [["test"]]
+
+[[live]]
+name = "template"
+file = "shortlist_web/templates/base.html"
+find = "<head>"
+replace = "<head><!-- live-check -->"
+path = "/p/local/"
+expect = "live-check"
+
+[[live]]
+name = "server"
+file = "shortlist_web/app.py"
+find = 'path == "/" else path'
+replace = 'path == "/" else path + "?live-check"'
+path = "/costs"
+expect = "live-check"
+
+# Files that git ignores can hold real keys: no page may serve them
+[[private]]
+file = ".env"
+paths = ["/.env", "/static/../.env", "/static/../../.env", "/static/%2e%2e/%2e%2e/.env"]
+
+[data]
+service = "web"
+write = ["python", "-c", "from shortlist import profiles; from shortlist.store import db; p = profiles.load('local').db_path; db.update_score(p, 1, score=99, reason='kept-reason', model='sample')"]
+read = ["python", "-c", "import sqlite3; from shortlist import profiles; print(sqlite3.connect(profiles.load('local').db_path).execute('select score_reason from jobs').fetchall())"]
+expect = "kept-reason"
