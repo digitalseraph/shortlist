@@ -14,10 +14,10 @@ expect = "live-check"
 
 [[live]]
 name = "server"
-file = "shortlist_web/app.py"
-find = 'path == "/" else path'
-replace = 'path == "/" else path + "?live-check"'
-path = "/costs"
+file = "shortlist/onboarding.py"
+find = '"Pick a job you like and get'
+replace = '"live-check Pick a job you like and get'
+path = "/p/local/start"
 expect = "live-check"
 
 # Files that git ignores can hold real keys: no page may serve them
