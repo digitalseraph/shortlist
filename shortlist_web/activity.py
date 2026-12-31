@@ -56,6 +56,7 @@ _UNITS = {
     "ashby": _COMPANY,
     "workable": _COMPANY,
     "smartrecruiters": _COMPANY,
+    "welcometothejungle": _COMPANY,
     "applitrack": ("district", "districts"),
     "rss": ("feed", "feeds"),
     "remotive": _REQUEST,

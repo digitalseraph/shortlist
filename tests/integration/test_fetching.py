@@ -149,7 +149,10 @@ def test_browser_sources_share_one_lane(db: Path) -> None:
         with lock:
             running -= 1
 
-    scrapers = [_source(n, 1, before=browse, browser=True) for n in ("indeed", "linkedin", "otta")]
+    scrapers = [
+        _source(n, 1, before=browse, browser=True)
+        for n in ("indeed", "linkedin", "welcometothejungle")
+    ]
     summary, _ = _run(db, [*scrapers, _source("api", 1)])
 
     assert summary == "fetched 4 jobs"

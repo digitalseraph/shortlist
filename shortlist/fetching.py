@@ -57,7 +57,10 @@ from shortlist.sources.feeds.rss import RSSSource
 from shortlist.sources.scraped.glassdoor import GlassdoorBanDetectedError, GlassdoorSource
 from shortlist.sources.scraped.indeed import IndeedBanDetectedError, IndeedSource
 from shortlist.sources.scraped.linkedin import LinkedInBanDetectedError, LinkedInSource
-from shortlist.sources.scraped.otta import OttaBanDetectedError, OttaSource
+from shortlist.sources.scraped.welcometothejungle import (
+    WelcomeToTheJungleBanDetectedError,
+    WelcomeToTheJungleSource,
+)
 from shortlist.sources.scraped.wellfound import WellfoundBanDetectedError, WellfoundSource
 from shortlist.store import db as store_db
 from shortlist.store import pauses
@@ -74,7 +77,7 @@ BAN_ERRORS: tuple[type[Exception], ...] = (
     LinkedInBanDetectedError,
     GlassdoorBanDetectedError,
     WellfoundBanDetectedError,
-    OttaBanDetectedError,
+    WelcomeToTheJungleBanDetectedError,
 )
 BAN_COOLDOWN = timedelta(hours=24)
 
@@ -134,8 +137,8 @@ def build_sources(prefs: Prefs) -> list[Source]:
         sources.append(WorkAtAStartupSource())
     if prefs.wellfound_queries:
         sources.append(WellfoundSource(queries=prefs.wellfound_queries))
-    if prefs.otta_queries:
-        sources.append(OttaSource(queries=prefs.otta_queries))
+    if prefs.wttj_companies:
+        sources.append(WelcomeToTheJungleSource(companies=prefs.wttj_companies))
     if prefs.rss_urls:
         sources.append(RSSSource(urls=prefs.rss_urls))
     if prefs.applitrack_districts:

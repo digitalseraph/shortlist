@@ -8,10 +8,19 @@
   JSON feeds), and Work at a Startup (Y Combinator's public jobs page).
 - Planned sources listed on the Sources page but not built yet: Built In, Dynamite Jobs,
   Idealist and Career Hound.
+- Welcome to the Jungle source: every job on the company pages listed in
+  `wttj_companies` (first page only, the 30 newest on most
+  company pages; the older page layout is read too), read in a
+  headless browser.
 
 ### Changed
 - The RSS entry parser takes the source name, so board feeds reuse it; the generic
   RSS source is unchanged.
+
+### Removed
+- The Otta search source. Otta now redirects to Welcome to the Jungle, whose job
+  search needs an account. Saved `otta_queries` are ignored, so old prefs files
+  still load.
 
 ## [0.1.0] - 2026-04-29
 

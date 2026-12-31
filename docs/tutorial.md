@@ -115,7 +115,7 @@ sources:
   hn_who_hiring:   { enabled: true }
   remoteok:        { enabled: true }
   wellfound:       { enabled: true }
-  otta:            { enabled: true }
+  welcometothejungle: { enabled: true }
   rss:             { enabled: true, urls: [] }
 
 ranker:

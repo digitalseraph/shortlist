@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from shortlist import places
 
@@ -54,7 +54,6 @@ glassdoor_queries: []
 hn_enabled: false
 remoteok_enabled: false
 wellfound_queries: []
-otta_queries: []
 rss_urls: []
 """
 
@@ -118,6 +117,10 @@ class Config(BaseModel):
     tailor: TailorConfig
 
 
+# Prefs of sources that were removed: otta_queries (Otta search now needs an account).
+RETIRED_PREFS = frozenset({"otta_queries"})
+
+
 class Prefs(BaseModel):
     model_config = ConfigDict(extra="forbid")
     titles: list[str] = Field(min_length=1)
@@ -149,7 +152,8 @@ class Prefs(BaseModel):
     powertofly_enabled: bool = False
     workatastartup_enabled: bool = False
     wellfound_queries: list[str] = Field(default_factory=list)
-    otta_queries: list[str] = Field(default_factory=list)
+    # Welcome to the Jungle company slugs, e.g. "doctolib" in .../companies/doctolib/jobs.
+    wttj_companies: list[str] = Field(default_factory=list)
     rss_urls: list[str] = Field(default_factory=list)
     # AppliTrack district codes, e.g. "glynnco" in applitrack.com/glynnco/.
     applitrack_districts: list[str] = Field(default_factory=list)
@@ -167,6 +171,14 @@ class Prefs(BaseModel):
     search_locations: list[str] = Field(default_factory=list)
     # Sources switched off on the Sources page; their settings above are kept.
     disabled_sources: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_retired(cls, data: Any) -> Any:
+        """Keys of removed sources, ignored so old prefs files still load."""
+        if isinstance(data, dict):
+            return {k: v for k, v in data.items() if k not in RETIRED_PREFS}
+        return data
 
     @field_validator("search_locations")
     @classmethod
@@ -197,7 +209,7 @@ class Prefs(BaseModel):
         "linkedin_queries",
         "glassdoor_queries",
         "wellfound_queries",
-        "otta_queries",
+        "wttj_companies",
         "rss_urls",
         "applitrack_districts",
         "usajobs_queries",

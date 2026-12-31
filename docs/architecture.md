@@ -39,7 +39,7 @@ Sonnet for tailoring). The SQLite database, embeddings, and output files live on
 │  linkedin.py    │          │                      │
 │  glassdoor.py   │          │                      │
 │  wellfound.py   │          │                      │
-│  otta.py        │          │                      │
+│  welcometothe…  │          │                      │
 │ curated/        │          │                      │
 │  hn_who_hiring  │          │                      │
 │  remoteok.py    │          │                      │
@@ -178,7 +178,7 @@ to someone else's data. A handful of pre-multi-person bare paths (`/`, `/applica
 | `scraped/linkedin.py` | LinkedIn scraper via Playwright (disabled by default) |
 | `scraped/glassdoor.py` | Glassdoor scraper via Playwright (disabled by default) |
 | `scraped/wellfound.py` | Wellfound scraper via Playwright |
-| `scraped/otta.py` | Otta scraper via Playwright |
+| `scraped/welcometothejungle.py` | Welcome to the Jungle company job pages via Playwright (formerly Otta) |
 | `curated/hn_who_hiring.py` | HN "Who is Hiring?" via Algolia search API |
 | `curated/remoteok.py` | RemoteOK public JSON API |
 | `feeds/rss.py` | Generic RSS/Atom feed reader via `feedparser` |
