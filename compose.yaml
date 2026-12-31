@@ -1,0 +1,81 @@
+# Local development. Start the web app with one command:
+#
+#   docker compose up      (or: podman compose up)
+#
+# Then open http://localhost:8765, with a made-up person and jobs. It restarts
+# by itself when you edit the code. After changing packages in pyproject.toml:
+#   docker compose exec web sh docker/dev-entrypoint.sh uv lock
+#   docker compose restart
+#
+# Your data stays until you run: docker compose down -v
+# Another port: WEB_PORT=8080 docker compose up
+#
+# It has its own data, not your ~/.config/shortlist, and reads no .env file. The
+# keys below are empty, so nothing costs money. Job boards are read only when you
+# press Fetch, and Rank downloads a small model once. Resumes cannot be exported to
+# PDF or Word in here, because that needs pandoc and LaTeX. To use your own keys, put
+# them in compose.override.yaml, which git ignores:
+#
+#   services: { web: { environment: { ANTHROPIC_API_KEY: ... } } }
+#
+# Logins cannot be turned on in here, because the container does not see that you
+# open it from this computer. The port is open to this computer only.
+# The command line: docker compose exec web sh docker/dev-entrypoint.sh shortlist list
+#
+# Tests, on a copy (they need no running app):
+#
+#   docker compose run --rm test                  style, types and all tests
+#   docker compose run --rm test <file>           only some tests
+#
+# podman-compose needs its profile named: podman-compose --profile test run --rm test
+
+x-dev: &dev
+  build:
+    context: docker
+    dockerfile: dev.Dockerfile
+  pull_policy: build # quick when nothing changed, and never an old image after a git pull
+  init: true
+  security_opt: ["label=disable"] # lets SELinux systems (Fedora) read the mounted code
+
+services:
+  web:
+    <<: *dev
+    entrypoint: [sh, /app/docker/dev-entrypoint.sh]
+    command: [sh, docker/dev-start.sh]
+    environment:
+      PATH: /packages/venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      SHORTLIST_CONFIG_HOME: /data/config
+      SHORTLIST_DATA_HOME: /data/data
+      SHORTLIST_NO_DOTENV: "1"
+      HF_HOME: /data/models
+      ADZUNA_APP_ID: ""
+      ADZUNA_APP_KEY: ""
+      ANTHROPIC_API_KEY: ""
+      JOOBLE_API_KEY: ""
+      USAJOBS_API_KEY: ""
+      USAJOBS_EMAIL: ""
+    ports: ["127.0.0.1:${WEB_PORT:-8765}:8765"]
+    volumes:
+      - .:/app
+      - data:/data
+      - packages:/packages
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/static/favicon.svg', timeout=15)"]
+      interval: 5s
+      timeout: 20s
+      retries: 20
+      start_period: 15m # the first start downloads the packages
+
+  test:
+    <<: *dev
+    profiles: [test] # not started by `up`
+    entrypoint: [sh, /app/docker/dev-entrypoint.sh, sh, /app/docker/dev-test.sh]
+    environment:
+      ANTHROPIC_API_KEY: ""
+    volumes:
+      - .:/app:ro
+      - packages:/packages
+
+volumes:
+  data:
+  packages:

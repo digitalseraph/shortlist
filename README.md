@@ -29,6 +29,18 @@ pip install -e ".[dev]"
 playwright install chromium  # only needed for scraped sources
 ```
 
+## Try it or develop in containers
+
+With Docker or Podman you need nothing else installed:
+
+```bash
+docker compose up               # http://localhost:8765, with a made-up person and jobs
+docker compose run --rm test    # style, types and all tests
+```
+
+It has its own data and no API keys, and restarts by itself when you edit the code. The top of
+[`compose.yaml`](compose.yaml) has the other commands and how to add your own keys.
+
 ## First run
 
 One-time setup, then a golden-path session:
