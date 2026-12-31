@@ -1,6 +1,6 @@
 #!/bin/sh
-# compose.yaml runs this for `test`: the checks of .github/workflows/ci.yml. It works on
-# a copy, so nothing in the checkout or in the running app's data changes.
+# compose.yaml runs this for `test`: the checks of .github/workflows/ci.yml, with the locked
+# packages and the Python of .python-version (GitHub tests the oldest one). It works on a copy, so nothing in the checkout or in the running app's data changes.
 # Changes that are not committed yet are tested too.
 set -eu
 mkdir /tmp/work

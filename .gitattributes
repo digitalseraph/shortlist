@@ -1,0 +1,2 @@
+# Shell scripts in the containers fail with Windows line endings
+*.sh text eol=lf
